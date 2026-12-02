@@ -28,6 +28,8 @@ Hybrid: off-chain collaboration (D1), on-chain ownership (NFT mint only).
 - `public/` — Instrument images, Rive animations, SVGs
 
 ## Commands
+- Once per clone: `npm ci && npm run contracts:install && npm run hooks:install` (deps, contract deps, gitleaks pre-commit hook)
+- Local CI (run before every PR): `npm run ci` = typecheck + lint + unit + contract tests + build
 - Dev: `npm run dev`
 - Build: `npm run build`
 - Contract test: `cd contracts && npx hardhat test`

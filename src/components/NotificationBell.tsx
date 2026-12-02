@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -17,22 +17,33 @@ export function NotificationBell() {
   const { userId, isLoggedIn } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [open, setOpen] = useState(false);
-
-  const fetchNotifications = useCallback(async () => {
-    if (!userId) return;
-    try {
-      const res = await fetch("/api/notifications", {
-        headers: { "x-user-id": userId },
-      });
-      if (res.ok) setNotifications(await res.json());
-    } catch {}
-  }, [userId]);
+  // Clock for relative times, updated on each fetch (Date.now() during render is impure).
+  const [now, setNow] = useState(0);
 
   useEffect(() => {
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 30000);
-    return () => clearInterval(interval);
-  }, [fetchNotifications]);
+    if (!userId) return;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await fetch("/api/notifications", {
+          headers: { "x-user-id": userId },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled) return;
+        setNotifications(data);
+        setNow(Date.now());
+      } catch (err) {
+        console.warn("[notifications] fetch failed", err);
+      }
+    };
+    load();
+    const interval = setInterval(load, 30000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [userId]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -46,7 +57,7 @@ export function NotificationBell() {
   };
 
   const timeAgo = (ts: number) => {
-    const diff = Math.floor(Date.now() / 1000) - ts;
+    const diff = Math.floor(now / 1000) - ts;
     if (diff < 60) return "now";
     if (diff < 3600) return `${Math.floor(diff / 60)}m`;
     if (diff < 86400) return `${Math.floor(diff / 3600)}h`;

@@ -12,15 +12,26 @@ export default function Dashboard() {
   const { isLoggedIn, userId, isLoading: authLoading } = useAuth();
   const { fetchSongs } = useApi();
   const [songs, setSongs] = useState<Song[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Songs are loaded for one user at a time; loading until they match the current user.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [showNewSong, setShowNewSong] = useState(false);
 
   useEffect(() => {
-    if (userId) {
-      setLoading(true);
-      fetchSongs(userId).then(setSongs).finally(() => setLoading(false));
-    }
+    if (!userId) return;
+    let cancelled = false;
+    fetchSongs(userId)
+      .then((result) => {
+        if (!cancelled) setSongs(result);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedFor(userId);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [userId, fetchSongs]);
+
+  const loading = loadedFor !== userId;
 
   const handleSongCreated = (song: Song) => {
     setSongs((prev) => [song, ...prev]);
