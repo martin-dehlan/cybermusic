@@ -7,6 +7,13 @@ export function useMetronome() {
   const ctxRef = useRef<AudioContext | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval>>(undefined);
 
+  const stop = useCallback(() => {
+    clearInterval(intervalRef.current);
+    ctxRef.current?.close();
+    ctxRef.current = null;
+    setActive(false);
+  }, []);
+
   const start = useCallback((bpm: number) => {
     stop();
     const ctx = new AudioContext();
@@ -28,14 +35,7 @@ export function useMetronome() {
     tick();
     intervalRef.current = setInterval(tick, ms);
     setActive(true);
-  }, []);
-
-  const stop = useCallback(() => {
-    clearInterval(intervalRef.current);
-    ctxRef.current?.close();
-    ctxRef.current = null;
-    setActive(false);
-  }, []);
+  }, [stop]);
 
   const toggle = useCallback(
     (bpm: number) => {

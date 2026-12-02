@@ -11,7 +11,11 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "pages:build": "npx @cloudflare/next-on-pages",
-    "pages:dev": "npx wrangler pages dev .vercel/output/static --compatibility-date=2024-01-01 --compatibility-flag=nodejs_compat"
+    "pages:dev": "npx wrangler pages dev .vercel/output/static --compatibility-date=2024-01-01 --compatibility-flag=nodejs_compat",
+    "typecheck": "tsc --noEmit",
+    "test:contracts": "cd contracts && npx hardhat test",
+    "ci": "npm run typecheck && npm run lint && npm test && npm run test:contracts && npm run build",
+    "hooks:install": "bash scripts/install-git-hooks.sh"
   },
   "dependencies": {
     "@cloudflare/next-on-pages": "^1.13.16",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useSlotMachine } from "@/hooks/useSlotMachine";
 import { INSTRUMENTS } from "@/types";
@@ -11,20 +11,18 @@ interface SlotMachineProps {
 }
 
 function SlotReel({ spinning, result }: { spinning: boolean; result?: string }) {
-  const [display, setDisplay] = useState("?");
-  const intervalRef = useRef<ReturnType<typeof setInterval>>(undefined);
+  const [spinFace, setSpinFace] = useState("?");
 
   useEffect(() => {
-    if (spinning) {
-      intervalRef.current = setInterval(() => {
-        setDisplay(INSTRUMENTS[Math.floor(Math.random() * INSTRUMENTS.length)]);
-      }, 80);
-    } else {
-      clearInterval(intervalRef.current);
-      if (result) setDisplay(result);
-    }
-    return () => clearInterval(intervalRef.current);
-  }, [spinning, result]);
+    if (!spinning) return;
+    const id = setInterval(() => {
+      setSpinFace(INSTRUMENTS[Math.floor(Math.random() * INSTRUMENTS.length)]);
+    }, 80);
+    return () => clearInterval(id);
+  }, [spinning]);
+
+  // While spinning show the cycling face; once stopped show the result if there is one.
+  const display = !spinning && result ? result : spinFace;
 
   return (
     <div className="w-28 h-28 bg-zinc-800 border-2 border-zinc-600 rounded-xl flex items-center justify-center overflow-hidden">

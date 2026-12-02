@@ -54,7 +54,7 @@ export default function Discover() {
       );
     }
     return result;
-  }, [songs, search, filterInstrument, filterStatus, sortBy]);
+  }, [songs, search, filterInstrument, filterStatus, filterGenre, sortBy]);
 
   if (!isLoggedIn) {
     return (
