@@ -65,3 +65,14 @@ describe("rateLimit (in-memory fallback)", () => {
     ).resolves.toBeUndefined();
   });
 });
+
+describe("rateLimit with a plain Request (Auth.js authorize)", () => {
+  it("limits by client key like a NextRequest", async () => {
+    const { rateLimit } = await import("./rate-limit");
+    const req = new Request("http://localhost/api/auth/callback/siwe", {
+      headers: { "x-forwarded-for": "203.0.113.77" },
+    });
+    for (let i = 0; i < 3; i++) await rateLimit(req, { limit: 3, windowMs: 60_000, scope: "plain-request-test" });
+    await expect(rateLimit(req, { limit: 3, windowMs: 60_000, scope: "plain-request-test" })).rejects.toMatchObject({ status: 429 });
+  });
+});

@@ -1,4 +1,5 @@
-import type { NextRequest } from "next/server";
+/** Anything with request headers: NextRequest, or the plain Request Auth.js hands to authorize(). */
+type RequestLike = Pick<Request, "headers">;
 import { TooMany } from "./api-error";
 
 type Bucket = { count: number; resetAt: number };
@@ -10,7 +11,7 @@ interface KvNamespace {
 
 const memoryBuckets = new Map<string, Bucket>();
 
-function clientKey(req: NextRequest): string {
+function clientKey(req: RequestLike): string {
   const fwd = req.headers.get("x-forwarded-for");
   if (fwd) return fwd.split(",")[0].trim();
   const real = req.headers.get("x-real-ip");
@@ -48,7 +49,7 @@ function check(bucket: Bucket | null, now: number, opts: RateLimitOptions): Buck
 }
 
 export async function rateLimit(
-  req: NextRequest,
+  req: RequestLike,
   opts: RateLimitOptions
 ): Promise<void> {
   const now = Date.now();

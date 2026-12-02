@@ -3,7 +3,8 @@ import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
 import { getDb } from "./db";
 import { siweProofSchema } from "./schemas";
-import { expectedSiweDomain, verifySiweProof } from "./siwe";
+import { expectedSiweSite, verifySiweProof } from "./siwe";
+import { rateLimit } from "./rate-limit";
 import { resolveOAuthUser, resolveWalletUser } from "./identities";
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
@@ -20,11 +21,17 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         signature: { type: "text" },
       },
       async authorize(credentials, request) {
+        try {
+          // Failed attempts can trigger an RPC call (contract-wallet check): keep them scarce.
+          await rateLimit(request, { limit: 10, windowMs: 60_000, scope: "siwe-sign-in" });
+        } catch {
+          return null;
+        }
         const proof = siweProofSchema.safeParse(credentials);
         if (!proof.success) return null;
 
         const db = await getDb();
-        const address = await verifySiweProof(db, proof.data, expectedSiweDomain(request.url), "sign-in");
+        const address = await verifySiweProof(db, proof.data, expectedSiweSite(request.url), "sign-in");
         if (!address) return null;
 
         const user = await resolveWalletUser(db, address);

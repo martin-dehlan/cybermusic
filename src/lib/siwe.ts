@@ -14,12 +14,17 @@ const SIWE_CHAINS = { [baseSepolia.id]: baseSepolia, [base.id]: base } as const;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const isProd = () => process.env.NODE_ENV === "production";
 
-function authSecret(): string {
-  const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+/** Same secret and env name as Auth.js in auth.ts. A dev fallback only in development and tests. */
+export function authSecret(): string {
+  const secret = process.env.NEXTAUTH_SECRET;
   if (secret) return secret;
-  if (isProd()) throw new Error("[siwe] AUTH_SECRET / NEXTAUTH_SECRET is not set");
-  return "dev-only-siwe-secret";
+  const env = process.env.NODE_ENV;
+  if (env === "development" || env === "test") return "dev-only-siwe-secret";
+  throw new Error("[siwe] NEXTAUTH_SECRET is not set");
 }
+
+// Domain separation: this HMAC is for SIWE nonces only (Auth.js derives its keys with HKDF).
+const NONCE_MAC_LABEL = "siwe-nonce:v1:";
 
 const toHex = (bytes: ArrayBuffer | Uint8Array) =>
   Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -50,7 +55,7 @@ const NONCE_RE = /^([0-9a-f]{32})([0-9a-f]{8})([0-9a-f]{64})$/;
 export async function issueSiweNonce(): Promise<string> {
   const rand = toHex(crypto.getRandomValues(new Uint8Array(16)));
   const exp = (nowSeconds() + SIWE_NONCE_TTL_SECONDS).toString(16).padStart(8, "0");
-  return rand + exp + (await hmacHex(rand + exp));
+  return rand + exp + (await hmacHex(NONCE_MAC_LABEL + rand + exp));
 }
 
 /** Expiry (unix seconds) of a nonce this server issued and that has not expired, else null. */
@@ -58,7 +63,7 @@ async function checkNonce(nonce: string): Promise<number | null> {
   const m = NONCE_RE.exec(nonce);
   if (!m) return null;
   const [, rand, expHex, mac] = m;
-  if (!sameHex(mac, await hmacHex(rand + expHex))) return null;
+  if (!sameHex(mac, await hmacHex(NONCE_MAC_LABEL + rand + expHex))) return null;
   const exp = parseInt(expHex, 16);
   return exp >= nowSeconds() ? exp : null;
 }
@@ -83,15 +88,20 @@ export function isUniqueViolation(err: unknown): boolean {
 }
 
 /**
- * The host SIWE messages must name: AUTH_URL / NEXTAUTH_URL. Fails closed in production,
- * because the request URL can be shaped by the client (x-forwarded-host under trust-host).
- * Local dev falls back to the request URL.
+ * The site SIWE messages must name, from NEXTAUTH_URL. Fails closed in production, because the
+ * request URL can be shaped by the client (Auth.js builds it from x-forwarded-host under
+ * trust-host). Local dev falls back to the request URL.
  */
+export function expectedSiweSite(requestUrl: string): URL {
+  const configured = process.env.NEXTAUTH_URL;
+  if (configured) return new URL(configured);
+  if (isProd()) throw new Error("[siwe] NEXTAUTH_URL must be set in production");
+  return new URL(requestUrl);
+}
+
+/** Host part of expectedSiweSite (what the message's domain line must say). */
 export function expectedSiweDomain(requestUrl: string): string {
-  const configured = process.env.AUTH_URL || process.env.NEXTAUTH_URL;
-  if (configured) return new URL(configured).host;
-  if (isProd()) throw new Error("[siwe] AUTH_URL / NEXTAUTH_URL must be set in production");
-  return new URL(requestUrl).host;
+  return expectedSiweSite(requestUrl).host;
 }
 
 export interface SiweProof {
@@ -111,9 +121,21 @@ export type ContractSignatureVerifier = (args: {
 const rpcVerifier: ContractSignatureVerifier = async ({ chainId, address, message, signature }) => {
   const chain = SIWE_CHAINS[chainId as keyof typeof SIWE_CHAINS];
   if (!chain) return false;
-  const client = createPublicClient({ chain, transport: http() });
+  // Own RPC when configured (public endpoints rate-limit shared IPs); short timeout, no retries,
+  // so a junk signature cannot hold the request for long.
+  const rpcUrl = chainId === baseSepolia.id ? process.env.BASE_SEPOLIA_RPC_URL : process.env.BASE_RPC_URL;
+  const client = createPublicClient({ chain, transport: http(rpcUrl || undefined, { timeout: 3_000, retryCount: 0 }) });
   return client.verifyMessage({ address, message, signature });
 };
+
+/** A plain 65-byte ECDSA signature: an EOA. Only other shapes can be contract-wallet signatures. */
+const PLAIN_ECDSA = /^0x[0-9a-fA-F]{130}$/;
+/** ERC-6492 wrapper suffix (signature of a not-yet-deployed smart wallet). */
+const ERC6492_SUFFIX = "6492649264926492649264926492649264926492649264926492649264926492";
+
+function mayBeContractSignature(signature: string): boolean {
+  return !PLAIN_ECDSA.test(signature) || signature.toLowerCase().endsWith(ERC6492_SUFFIX);
+}
 
 /**
  * Verify a SIWE proof for one purpose: message fields (domain, chain, statement, time window),
@@ -123,7 +145,7 @@ const rpcVerifier: ContractSignatureVerifier = async ({ chainId, address, messag
 export async function verifySiweProof(
   db: Db,
   proof: SiweProof,
-  expectedDomain: string,
+  expectedSite: URL,
   purpose: SiwePurpose,
   verifyContractSignature: ContractSignatureVerifier = rpcVerifier
 ): Promise<string | null> {
@@ -135,7 +157,13 @@ export async function verifySiweProof(
   }
 
   const now = Date.now();
-  if (siwe.domain !== expectedDomain) return null;
+  if (siwe.domain !== expectedSite.host) return null;
+  if (siwe.scheme && `${siwe.scheme}:` !== expectedSite.protocol) return null;
+  try {
+    if (new URL(siwe.uri).origin !== expectedSite.origin) return null;
+  } catch {
+    return null;
+  }
   if (!(SIWE_CHAIN_IDS as readonly number[]).includes(siwe.chainId)) return null;
   if (siwe.statement !== SIWE_STATEMENTS[purpose]) return null;
   if (siwe.expirationTime && Date.parse(siwe.expirationTime) <= now) return null;
@@ -153,7 +181,7 @@ export async function verifySiweProof(
   } catch {
     valid = false;
   }
-  if (!valid) {
+  if (!valid && mayBeContractSignature(signature)) {
     try {
       valid = await verifyContractSignature({ chainId: siwe.chainId, address, message: proof.message, signature });
     } catch (err) {
