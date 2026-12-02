@@ -6,6 +6,7 @@ import {
   isValidClip,
   type Clip,
 } from "./clips";
+import { computePeaks, type Peaks } from "./peaks";
 import {
   DEFAULT_BPM,
   DEFAULT_TIME_SIGNATURE,
@@ -71,6 +72,7 @@ export class AudioEngine {
   private readonly tracks = new Map<string, EngineTrack>();
   private readonly buffers = new Map<string, ToneNS.ToneAudioBuffer>();
   private readonly loading = new Map<string, Promise<number>>();
+  private readonly peaks = new Map<string, Peaks>();
   /** Sounding (or scheduled) sources and the track they play on. */
   private readonly active = new Map<ToneNS.ToneBufferSource, EngineTrack>();
   /** Clips already started since the last transport (re)start; guards against double starts. */
@@ -260,6 +262,24 @@ export class AudioEngine {
 
   hasSource(sourceId: string): boolean {
     return this.buffers.has(sourceId);
+  }
+
+  /** Length of a loaded source in seconds (0 if not loaded). */
+  getSourceDuration(sourceId: string): number {
+    return this.buffers.get(sourceId)?.duration ?? 0;
+  }
+
+  /** Waveform peaks of a loaded source, computed on first request and cached. */
+  getPeaks(sourceId: string): Peaks | null {
+    const cached = this.peaks.get(sourceId);
+    if (cached) return cached;
+    const buffer = this.buffers.get(sourceId);
+    if (!buffer) return null;
+    const channels: Float32Array[] = [];
+    for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
+    const peaks = computePeaks(channels, buffer.sampleRate);
+    this.peaks.set(sourceId, peaks);
+    return peaks;
   }
 
   // ---------------------------------------------------------------- tracks
@@ -473,6 +493,7 @@ export class AudioEngine {
     this.active.clear();
     this.buffers.forEach((b) => b.dispose());
     this.buffers.clear();
+    this.peaks.clear();
     this.transport.loop = false;
     this.master.dispose();
     this.listeners.clear();

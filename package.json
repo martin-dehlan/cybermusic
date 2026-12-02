@@ -38,8 +38,6 @@
     "uuid": "^13.0.0",
     "viem": "^2.47.10",
     "wagmi": "^2.19.5",
-    "wavesurfer-multitrack": "^0.4.12",
-    "wavesurfer.js": "^7.12.5",
     "zod": "^4.3.6"
   },
   "devDependencies": {
