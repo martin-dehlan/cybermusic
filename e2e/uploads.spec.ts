@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { SEED } from "./global-setup";
 import { sessionHeaders } from "./auth";
+import { uploadAudio } from "./upload-helpers";
 
 // Runs against the Pinata mock (no PINATA_JWT in the e2e server): same three steps as live.
 test.describe("Direct uploads (Pinata mock)", () => {
@@ -81,5 +82,25 @@ test.describe("Direct uploads (Pinata mock)", () => {
   test("the old proxy route is gone", async ({ request }) => {
     const res = await request.post("/api/ipfs", { headers: AUTH, data: {} });
     expect(res.status()).toBe(404);
+  });
+});
+
+test.describe("Storage usage", () => {
+  test("reports the quota and grows with an upload", async ({ request }) => {
+    const auth = await sessionHeaders(SEED.userId, { "content-type": "application/json" });
+    type Usage = { usedBytes: number; reservedBytes: number; quotaBytes: number };
+    const before = (await (await request.get("/api/uploads/usage", { headers: auth })).json()) as Usage;
+    expect(before.quotaBytes).toBeGreaterThan(0);
+
+    const bytes = Buffer.from("usage-check-".repeat(100));
+    await uploadAudio(request, auth, bytes);
+
+    const after = (await (await request.get("/api/uploads/usage", { headers: auth })).json()) as Usage;
+    // Other tests upload as the same user in parallel: usage only grows.
+    expect(after.usedBytes).toBeGreaterThanOrEqual(before.usedBytes + bytes.length);
+  });
+
+  test("needs a session", async ({ request }) => {
+    expect((await request.get("/api/uploads/usage")).status()).toBe(401);
   });
 });

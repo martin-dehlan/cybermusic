@@ -6,6 +6,7 @@ import { withErrors, Forbidden, NotFound } from "@/lib/api-error";
 import { parseJson } from "@/lib/api-validate";
 import { uploadTrackSchema } from "@/features/songs/schemas";
 import { rateLimit } from "@/lib/rate-limit";
+import { ownsUpload } from "@/features/storage/server/quota";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -26,6 +27,8 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
   const isOwner = track.creator_id === userId;
   const isEditor = track.editor_id === userId;
   if (!isOwner && !isEditor) throw Forbidden();
+  // Only audio this user uploaded through /api/uploads (counted in their quota).
+  if (!(await ownsUpload(db, userId, ipfsUrl, "audio"))) throw Forbidden("Upload the audio first");
 
   await db.run(
     "UPDATE tracks SET ipfs_url = ?, status = 'uploaded' WHERE id = ?",

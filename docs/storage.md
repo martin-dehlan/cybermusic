@@ -55,6 +55,28 @@ upload):
 - The 25 MB cap and the type list are enforced again by the signed URL. Duration is
   browser-only: a modified client can skip it, but not the size cap.
 
+## Quota and budget (#25)
+
+`src/features/storage/server/quota.ts`, checked when an upload is signed:
+
+- **Per-user quota**, default 50 MB (`STORAGE_USER_QUOTA_MB`). It covers completed
+  uploads plus pending ones until their URL and the 10-minute grace run out. The pending
+  row is inserted only if it fits, in a single statement, so two uploads signed at the
+  same moment can't both get past the limit. Over quota: 413.
+- **The signed URL allows exactly the declared size** (`max_file_size`), so the
+  reservation is binding: a client can't declare 1 KB and upload 25 MB.
+- **Global budget**, default 1000 MB (`PINATA_BUDGET_MB`), the sum over all users:
+  - from 80%, a warning goes to Sentry (when a DSN is set) and the log, at most once a
+    day per level (`storage_alerts` table)
+  - past 100%, new uploads get 507 and an error-level alert goes out
+- **The budget counts only uploads made through `/api/uploads`.** Older pins and files
+  pinned by hand are not in it. M8.5 watches real Pinata usage.
+- **Usage API:** `GET /api/uploads/usage` returns `{usedBytes, reservedBytes, quotaBytes}`.
+  `StorageMeter` shows it on the user's own profile page.
+- **Track audio must come from the user's own uploads:** `PUT /api/tracks/:id/upload`
+  only accepts a URL whose CID is one of the user's completed audio uploads. Anything
+  else gets 403.
+
 ## Mock (until the Pinata key exists)
 
 If `PINATA_JWT` is unset and `NODE_ENV` is not `production`, `getPinata()` returns an

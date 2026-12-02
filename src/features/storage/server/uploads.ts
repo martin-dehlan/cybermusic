@@ -2,11 +2,12 @@ import type { Db } from "@/lib/db";
 import { BadRequest, Conflict, Forbidden, HttpError, NotFound } from "@/lib/api-error";
 import { UPLOAD_KINDS, baseMime, type CreateUploadInput, type UploadKind, type UploadResult, type UploadTicket } from "../schemas";
 import { uploadFileName, type PinataClient } from "./pinata";
+import { checkBudget, reserveUpload, RESERVATION_SECONDS_AFTER_EXPIRY } from "./quota";
 
 /** How long a signed upload URL stays valid. Enough for a 25 MB upload on a slow line. */
 export const UPLOAD_URL_TTL_SECONDS = 5 * 60;
 /** After the URL expires, the upload may still be finishing: allow completion a bit longer. */
-const COMPLETE_GRACE_SECONDS = 10 * 60;
+const COMPLETE_GRACE_SECONDS = RESERVATION_SECONDS_AFTER_EXPIRY;
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -22,7 +23,10 @@ interface UploadRow {
   expires_at: number;
 }
 
-/** Step 1: record the intent and sign a URL that only takes this kind of file, this big. */
+/**
+ * Step 1: check quota and budget, record the intent, and sign a URL that only takes this
+ * kind of file and no more bytes than declared (so the declared size is what we reserve).
+ */
 export async function createUpload(
   db: Db,
   pinata: PinataClient,
@@ -33,27 +37,30 @@ export async function createUpload(
   const rule = UPLOAD_KINDS[input.kind];
   const uploadId = crypto.randomUUID();
   const expiresAt = now + UPLOAD_URL_TTL_SECONDS;
+  const maxBytes = input.size; // the schema caps it at rule.maxBytes
 
-  const { url, fields } = await pinata.signUpload({
-    uploadId,
-    maxBytes: rule.maxBytes,
-    mimeTypes: rule.mimeTypes,
-    expiresIn: UPLOAD_URL_TTL_SECONDS,
-    now,
-  });
-
-  await db.run(
-    "INSERT INTO uploads (id, user_id, kind, mime_type, max_bytes, status, expires_at, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)",
-    uploadId,
-    userId,
-    input.kind,
-    input.mimeType,
-    rule.maxBytes,
-    expiresAt,
+  await checkBudget(db, maxBytes, now);
+  const reserved = await reserveUpload(
+    db,
+    { id: uploadId, userId, kind: input.kind, mimeType: input.mimeType, maxBytes, expiresAt },
     now
   );
+  if (!reserved) throw new HttpError(413, "Storage quota reached. Delete something to make room.");
 
-  return { uploadId, url, fields, expiresAt };
+  try {
+    const { url, fields } = await pinata.signUpload({
+      uploadId,
+      maxBytes,
+      mimeTypes: rule.mimeTypes,
+      expiresIn: UPLOAD_URL_TTL_SECONDS,
+      now,
+    });
+    return { uploadId, url, fields, expiresAt };
+  } catch (err) {
+    // No URL, no upload: give the reservation back.
+    await db.run("DELETE FROM uploads WHERE id = ? AND status = 'pending'", uploadId);
+    throw err;
+  }
 }
 
 /**

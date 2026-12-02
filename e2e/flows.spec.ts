@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { SEED } from "./global-setup";
 import { sessionHeaders } from "./auth";
+import { uploadAudio } from "./upload-helpers";
 
 let AUTH: Record<string, string>;
 test.beforeAll(async () => {
@@ -72,7 +73,7 @@ test.describe("Track upload", () => {
     const track = await createTrack(request, song.id, "Drums");
     expect(track.status).toBe("open");
 
-    const ipfsUrl = "https://gateway.pinata.cloud/ipfs/QmUploadFlowTest";
+    const { url: ipfsUrl } = await uploadAudio(request, AUTH);
     const res = await request.put(`/api/tracks/${track.id}/upload`, {
       headers: AUTH,
       data: { ipfsUrl },
@@ -81,6 +82,16 @@ test.describe("Track upload", () => {
     const body = (await res.json()) as { status: string; ipfsUrl: string };
     expect(body.status).toBe("uploaded");
     expect(body.ipfsUrl).toBe(ipfsUrl);
+  });
+
+  test("rejects an IPFS URL the user did not upload", async ({ request }) => {
+    const song = await createSong(request, "Upload foreign cid song");
+    const track = await createTrack(request, song.id, "Harp");
+    const res = await request.put(`/api/tracks/${track.id}/upload`, {
+      headers: AUTH,
+      data: { ipfsUrl: "https://gateway.pinata.cloud/ipfs/QmNotUploadedHere" },
+    });
+    expect(res.status()).toBe(403);
   });
 
   test("rejects non-IPFS URL via schema", async ({ request }) => {
