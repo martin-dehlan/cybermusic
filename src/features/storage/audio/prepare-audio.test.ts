@@ -104,6 +104,8 @@ describe("prepareAudio", () => {
     await expect(prepareAudio(mp3, deps())).rejects.toThrow(/too large/);
     const wav = fakeFile("audio/wav", AUDIO_RULES.maxInputBytesLossy + 1);
     await expect(prepareAudio(wav, deps())).resolves.toMatchObject({ compressed: true });
+    const alac = fakeFile("audio/x-m4a", 60 * MB);
+    await expect(prepareAudio(alac, deps())).resolves.toMatchObject({ compressed: true });
   });
 
   it("rejects wrong types, empty, unreadable, too long and huge inputs", async () => {

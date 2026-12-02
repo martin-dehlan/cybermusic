@@ -23,7 +23,9 @@ export interface PreparedAudio {
 export class AudioRejected extends Error {}
 
 const OPUS_CONTAINERS = ["audio/webm", "audio/ogg"];
-const LOSSLESS = ["audio/wav", "audio/x-wav", "audio/flac"];
+// Containers that may hold lossless audio (MP4/M4A can carry ALAC). The header probe
+// below protects memory from long files either way.
+const LOSSLESS = ["audio/wav", "audio/x-wav", "audio/flac", "audio/mp4", "audio/x-m4a"];
 const fmtMin = (s: number) => `${Math.round(s / 60)} min`;
 const tooLong = () => new AudioRejected(`Audio too long (max ${fmtMin(AUDIO_RULES.maxDurationSeconds)})`);
 

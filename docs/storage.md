@@ -38,7 +38,7 @@ The server never sees the bytes, so audio is checked in the browser before signi
 (`src/features/storage/audio/prepare-audio.ts`, called by `uploadToIpfs` for every audio
 upload):
 
-- Type must be in the audio list. Inputs above 180 MB (WAV/FLAC) or 40 MB (lossy) are
+- Type must be in the audio list. Inputs above 180 MB (WAV/FLAC/M4A, which may be ALAC) or 40 MB (lossy) are
   refused before decoding.
 - Duration is read from the container headers first (Mediabunny), so a long file is
   refused without decoding it into memory. Then the file must decode (Web Audio
