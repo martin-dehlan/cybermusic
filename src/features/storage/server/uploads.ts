@@ -45,7 +45,7 @@ export async function createUpload(
     { id: uploadId, userId, kind: input.kind, mimeType: input.mimeType, maxBytes, expiresAt },
     now
   );
-  if (!reserved) throw new HttpError(413, "Storage quota reached. Delete something to make room.");
+  if (!reserved) throw new HttpError(413, "Storage quota reached.");
 
   try {
     const { url, fields } = await pinata.signUpload({
@@ -84,7 +84,7 @@ export async function completeUpload(
     if (row.file_id !== fileId || !row.cid || row.size == null) throw Conflict("Upload already completed");
     return { cid: row.cid, url: pinata.gatewayUrl(row.cid), size: row.size };
   }
-  if (now > row.expires_at + COMPLETE_GRACE_SECONDS) throw new HttpError(410, "Upload expired");
+  if (now >= row.expires_at + COMPLETE_GRACE_SECONDS) throw new HttpError(410, "Upload expired");
 
   const file = await pinata.getFile(fileId);
   if (!file) throw BadRequest("File not found on IPFS");

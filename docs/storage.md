@@ -62,7 +62,8 @@ upload):
 - **Per-user quota**, default 50 MB (`STORAGE_USER_QUOTA_MB`). It covers completed
   uploads plus pending ones until their URL and the 10-minute grace run out. The pending
   row is inserted only if it fits, in a single statement, so two uploads signed at the
-  same moment can't both get past the limit. Over quota: 413.
+  same moment can't both get past the limit. Over quota: 413. Until unpinning ships
+  (M3.4, #26), nothing frees quota: deleting a track keeps its upload counted.
 - **The signed URL allows exactly the declared size** (`max_file_size`), so the
   reservation is binding: a client can't declare 1 KB and upload 25 MB.
 - **Global budget**, default 1000 MB (`PINATA_BUDGET_MB`), the sum over all users:
@@ -73,9 +74,10 @@ upload):
   pinned by hand are not in it. M8.5 watches real Pinata usage.
 - **Usage API:** `GET /api/uploads/usage` returns `{usedBytes, reservedBytes, quotaBytes}`.
   `StorageMeter` shows it on the user's own profile page.
-- **Track audio must come from the user's own uploads:** `PUT /api/tracks/:id/upload`
-  only accepts a URL whose CID is one of the user's completed audio uploads. Anything
-  else gets 403.
+- **Track and song audio must come from the user's own uploads:**
+  `PUT /api/tracks/:id/upload` and the song's `ipfs_url` in `PATCH /api/songs/:id` only
+  accept a URL whose CID is one of the user's completed audio uploads. Anything else gets
+  403.
 
 ## Mock (until the Pinata key exists)
 

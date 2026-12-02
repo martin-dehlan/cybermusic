@@ -8,6 +8,9 @@ const DAY = 24 * 60 * 60;
 /** A pending upload holds its size until its URL (plus the completion grace) runs out. */
 export const RESERVATION_SECONDS_AFTER_EXPIRY = 10 * 60;
 
+/** Pending rows with expires_at above this still hold their bytes (bare column: index-friendly). */
+const holdCutoff = (now: number) => now - RESERVATION_SECONDS_AFTER_EXPIRY;
+
 function envMb(name: string, fallback: number): number {
   const v = Number(process.env[name]);
   return Number.isFinite(v) && v > 0 ? v * MB : fallback * MB;
@@ -30,15 +33,15 @@ const USER_USED_SQL = `
   SELECT COALESCE(SUM(CASE WHEN status = 'complete' THEN size ELSE 0 END), 0) AS used,
          COALESCE(SUM(CASE WHEN status = 'pending' THEN max_bytes ELSE 0 END), 0) AS reserved
   FROM uploads
-  WHERE user_id = ? AND (status = 'complete' OR expires_at + ${RESERVATION_SECONDS_AFTER_EXPIRY} > ?)`;
+  WHERE user_id = ? AND (status = 'complete' OR expires_at > ?)`;
 
 const GLOBAL_USED_SQL = `
   SELECT COALESCE(SUM(CASE WHEN status = 'complete' THEN size ELSE max_bytes END), 0) AS total
   FROM uploads
-  WHERE status = 'complete' OR expires_at + ${RESERVATION_SECONDS_AFTER_EXPIRY} > ?`;
+  WHERE status = 'complete' OR expires_at > ?`;
 
 export async function userUsage(db: Db, userId: string, now: number): Promise<StorageUsage> {
-  const row = await db.first<{ used: number; reserved: number }>(USER_USED_SQL, userId, now);
+  const row = await db.first<{ used: number; reserved: number }>(USER_USED_SQL, userId, holdCutoff(now));
   return {
     usedBytes: row?.used ?? 0,
     reservedBytes: row?.reserved ?? 0,
@@ -47,7 +50,7 @@ export async function userUsage(db: Db, userId: string, now: number): Promise<St
 }
 
 export async function globalUsage(db: Db, now: number): Promise<number> {
-  const row = await db.first<{ total: number }>(GLOBAL_USED_SQL, now);
+  const row = await db.first<{ total: number }>(GLOBAL_USED_SQL, holdCutoff(now));
   return row?.total ?? 0;
 }
 
@@ -68,7 +71,7 @@ export async function reserveUpload(
      WHERE (
        SELECT COALESCE(SUM(CASE WHEN status = 'complete' THEN size ELSE max_bytes END), 0)
        FROM uploads
-       WHERE user_id = ? AND (status = 'complete' OR expires_at + ${RESERVATION_SECONDS_AFTER_EXPIRY} > ?)
+       WHERE user_id = ? AND (status = 'complete' OR expires_at > ?)
      ) + ? <= ?`,
     row.id,
     row.userId,
@@ -78,7 +81,7 @@ export async function reserveUpload(
     row.expiresAt,
     now,
     row.userId,
-    now,
+    holdCutoff(now),
     row.maxBytes,
     userQuotaBytes
   );
@@ -102,19 +105,19 @@ export async function checkBudget(db: Db, incomingBytes: number, now: number): P
 }
 
 async function alertOnce(db: Db, level: "warn" | "full", used: number, budget: number, now: number) {
-  const recent = await db.first(
-    "SELECT 1 FROM storage_alerts WHERE level = ? AND created_at > ? LIMIT 1",
-    level,
-    now - DAY
-  );
-  if (recent) return;
-  await db.run(
-    "INSERT INTO storage_alerts (level, used_bytes, budget_bytes, created_at) VALUES (?, ?, ?, ?)",
+  // One statement: two uploads signed at the same moment send one alert, not two.
+  const { changes } = await db.run(
+    `INSERT INTO storage_alerts (level, used_bytes, budget_bytes, created_at)
+     SELECT ?, ?, ?, ?
+     WHERE NOT EXISTS (SELECT 1 FROM storage_alerts WHERE level = ? AND created_at > ?)`,
     level,
     used,
     budget,
-    now
+    now,
+    level,
+    now - DAY
   );
+  if (changes !== 1) return;
   const pct = Math.round((used / budget) * 100);
   const msg = `[storage] Pinata budget ${level === "full" ? "exhausted" : "at " + pct + "%"}: ${Math.round(used / MB)} of ${Math.round(budget / MB)} MB`;
   console.warn(msg);

@@ -1,9 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { requireUserId } from "@/lib/api-auth";
 import { getDb, toCamel, toCamelAll } from "@/lib/db";
 import { withErrors, BadRequest, Forbidden, NotFound } from "@/lib/api-error";
 import { parseJson } from "@/lib/api-validate";
 import { patchSongSchema } from "@/features/songs/schemas";
+import { rateLimit } from "@/lib/rate-limit";
+import { ownsUpload } from "@/features/storage/server/quota";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -49,6 +51,7 @@ export const DELETE = withErrors<Ctx>(async (req, { params }) => {
 });
 
 export const PATCH = withErrors<Ctx>(async (req, { params }) => {
+  await rateLimit(req as NextRequest, { limit: 30, windowMs: 60_000, scope: "song:patch" });
   const { id } = await params;
   const userId = await requireUserId();
 
@@ -62,6 +65,9 @@ export const PATCH = withErrors<Ctx>(async (req, { params }) => {
   if (song.creator_id !== userId) throw Forbidden();
 
   const body = await parseJson(req, patchSongSchema);
+  // The song's mix must be audio this user uploaded (counted in their quota), like tracks.
+  if (body.ipfs_url && !(await ownsUpload(db, userId, body.ipfs_url, "audio")))
+    throw Forbidden("Upload the audio first");
   const updates: string[] = [];
   const values: unknown[] = [];
   for (const [key, value] of Object.entries(body)) {

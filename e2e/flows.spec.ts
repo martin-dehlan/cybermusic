@@ -94,6 +94,18 @@ test.describe("Track upload", () => {
     expect(res.status()).toBe(403);
   });
 
+  test("song mix URL must be the user's own upload", async ({ request }) => {
+    const song = await createSong(request, "Mix ownership song");
+    const foreign = await request.patch(`/api/songs/${song.id}`, {
+      headers: AUTH,
+      data: { ipfs_url: "https://gateway.pinata.cloud/ipfs/QmNotMine" },
+    });
+    expect(foreign.status()).toBe(403);
+    const { url } = await uploadAudio(request, AUTH);
+    const own = await request.patch(`/api/songs/${song.id}`, { headers: AUTH, data: { ipfs_url: url } });
+    expect(own.status()).toBe(200);
+  });
+
   test("rejects non-IPFS URL via schema", async ({ request }) => {
     const song = await createSong(request, "Upload reject song");
     const track = await createTrack(request, song.id, "Piano");

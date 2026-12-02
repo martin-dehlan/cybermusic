@@ -36,7 +36,7 @@ export function StorageMeter() {
       >
         <div className={`h-full ${bar} transition-[width] motion-reduce:transition-none`} style={{ width: `${pct}%` }} />
       </div>
-      {ratio >= 0.95 && <p className="mt-1 text-xs text-red-400">Almost full. Delete tracks to make room.</p>}
+      {ratio >= 0.95 && <p className="mt-1 text-xs text-red-400">Almost full.</p>}
     </div>
   );
 }
