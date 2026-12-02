@@ -1,6 +1,5 @@
 import type { Db } from "@/lib/db";
 import { HttpError } from "@/lib/api-error";
-import { Sentry } from "@/lib/sentry";
 import type { StorageUsage } from "../schemas";
 import { cidFromUrl } from "../gateway";
 
@@ -95,7 +94,7 @@ export async function reserveUpload(
 
 /**
  * Global budget gate, before signing. Refuses new uploads once the budget is used up and
- * raises an alert (Sentry warning + log, at most once a day per level) from 80%.
+ * raises an alert (a log line, at most once a day per level) from 80%.
  */
 export async function checkBudget(db: Db, incomingBytes: number, now: number): Promise<void> {
   const { budgetBytes, alertRatio } = storageLimits();
@@ -125,8 +124,8 @@ async function alertOnce(db: Db, level: "warn" | "full", used: number, budget: n
   if (changes !== 1) return;
   const pct = Math.round((used / budget) * 100);
   const msg = `[storage] Pinata budget ${level === "full" ? "exhausted" : "at " + pct + "%"}: ${Math.round(used / MB)} of ${Math.round(budget / MB)} MB`;
-  // Logs to Workers logs (src/lib/sentry.ts), at error level when the budget is exhausted.
-  Sentry.captureMessage(msg, { level: level === "full" ? "error" : "warning", tags: { alert: "storage-budget" } });
+  // Always logged (Workers logs); no server-side Sentry SDK on Workers (#2).
+  console.warn(msg);
 }
 
 /** True when `url` points at a file this user uploaded through /api/uploads (of this kind). */
