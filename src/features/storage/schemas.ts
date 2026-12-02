@@ -105,3 +105,7 @@ export interface StorageUsage {
   reservedBytes: number;
   quotaBytes: number;
 }
+
+/** Shown before deleting anything with uploads (#26): unpinning removes our copy only. */
+export const IPFS_DELETE_NOTE =
+  "We stop hosting its files, but content on IPFS can stay available from other copies.";

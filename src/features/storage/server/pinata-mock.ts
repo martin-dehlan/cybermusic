@@ -175,6 +175,24 @@ export function mockPinata(origin: string): PinataClient {
       const f = mockStore().files.get(fileId);
       return f ? publicView(f) : null;
     },
+    async deleteFile(fileId) {
+      mockForget(fileId);
+    },
     gatewayUrl: (cid) => `${base}${MOCK_GATEWAY_PATH}/${cid}`,
   };
+}
+
+/** Remove a file record; drop the bytes once no record with that CID is left. */
+export function mockForget(fileId: string): void {
+  const store = mockStore();
+  const f = store.files.get(fileId);
+  if (!f) return;
+  store.files.delete(fileId);
+  if (store.byCid.get(f.cid) !== fileId) return;
+  const other = [...store.files.values()].find((x) => x.cid === f.cid);
+  if (other) store.byCid.set(f.cid, other.id);
+  else {
+    store.byCid.delete(f.cid);
+    store.totalBytes -= f.size;
+  }
 }

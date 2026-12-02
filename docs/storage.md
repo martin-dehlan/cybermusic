@@ -62,8 +62,8 @@ upload):
 - **Per-user quota**, default 50 MB (`STORAGE_USER_QUOTA_MB`). It covers completed
   uploads plus pending ones until their URL and the 10-minute grace run out. The pending
   row is inserted only if it fits, in a single statement, so two uploads signed at the
-  same moment can't both get past the limit. Over quota: 413. Until unpinning ships
-  (M3.4, #26), nothing frees quota: deleting a track keeps its upload counted.
+  same moment can't both get past the limit. Over quota: 413. Deleting frees quota
+  (see below).
 - **The signed URL allows exactly the declared size** (`max_file_size`), so the
   reservation is binding: a client can't declare 1 KB and upload 25 MB.
 - **Global budget**, default 1000 MB (`PINATA_BUDGET_MB`), the sum over all users:
@@ -78,6 +78,47 @@ upload):
   `PUT /api/tracks/:id/upload` and the song's `ipfs_url` in `PATCH /api/songs/:id` only
   accept a URL whose CID is one of the user's completed audio uploads. Anything else gets
   403.
+
+## Delete = unpin (#26)
+
+`src/features/storage/server/unpin.ts`. When a file is no longer used, it is removed from
+Pinata (`DELETE /v3/files/public/:id`) and its `uploads` row is deleted, which frees the quota:
+
+- **Track deleted:** its audio.
+- **Song deleted:** its mix, cover, metadata and every track's audio. Minted songs can't
+  be deleted.
+- **Take replaced** (`PUT /api/tracks/:id/upload`) or **mix, cover or metadata replaced**
+  (`PATCH /api/songs/:id`): the old file. Never on minted songs, because the token points
+  at those files.
+- **A file still in use is kept:** if any song or track still refers to the CID (a fork
+  keeps its cover, the same take on two tracks), it stays pinned. The check uses
+  `instr()` on the URL columns. A false match only keeps a file. `ipfs_url` values always
+  carry the exact CID of an upload (ownership check), so nothing is missed there.
+- **Who owns the file doesn't matter:** a song owner deleting a track unpins the
+  editor's take, and an editor's new take unpins the earlier one. That also frees the
+  uploader's quota.
+- **Attached vs. fresh:** an upload is marked `attached_at` when a track or song first
+  uses it. Attached uploads are unpinned as soon as their last reference goes.
+  Unattached ones are left alone until they are 15 minutes old (URL lifetime plus
+  grace), so a just-uploaded file with the same bytes as one being released is never
+  unpinned.
+- **Sweep:** when a user signs a new upload, up to 5 of their unreferenced uploads are
+  released first. These are failed unpins (retried here) and uploads that were never
+  used and are older than 15 minutes. That frees their quota. NFT metadata uploads are never
+  swept, because a token's `tokenURI` may be their only reference.
+- **Minted songs are frozen:** `PATCH` refuses (409) any change to `status`, `ipfs_url`,
+  `image` or `meta_url`, and `DELETE` refuses (400). Their files are never unpinned.
+- **Never fails the delete:** if Pinata fails or isn't configured, the delete still goes
+  through. The `uploads` row stays (it still counts) until the sweep retries it, and the
+  failure is logged and sent to Sentry.
+- **For other lanes:**
+  - account deletion (M1): call `releaseUserUploads(db, pinata, userId)` after deleting
+    the user's songs and tracks and before deleting the user row. The row's ON DELETE
+    CASCADE would drop the upload rows without unpinning.
+  - takedown (M6.4): hide or clear the referring rows, then call `releaseCids`.
+- **The UI says what unpinning means:** the delete confirmations say that we stop hosting
+  the files, but content on IPFS can stay available from other copies
+  (`IPFS_DELETE_NOTE`). Unpinning removes only our copy.
 
 ## Mock (until the Pinata key exists)
 

@@ -2,10 +2,10 @@ import type { Db } from "@/lib/db";
 import { BadRequest, Conflict, Forbidden, HttpError, NotFound } from "@/lib/api-error";
 import { UPLOAD_KINDS, baseMime, type CreateUploadInput, type UploadKind, type UploadResult, type UploadTicket } from "../schemas";
 import { uploadFileName, type PinataClient } from "./pinata";
-import { checkBudget, reserveUpload, RESERVATION_SECONDS_AFTER_EXPIRY } from "./quota";
+import { checkBudget, reserveUpload, RESERVATION_SECONDS_AFTER_EXPIRY, UPLOAD_URL_TTL_SECONDS } from "./quota";
+import { sweepUserUploads } from "./unpin";
 
-/** How long a signed upload URL stays valid. Enough for a 25 MB upload on a slow line. */
-export const UPLOAD_URL_TTL_SECONDS = 5 * 60;
+export { UPLOAD_URL_TTL_SECONDS };
 /** After the URL expires, the upload may still be finishing: allow completion a bit longer. */
 const COMPLETE_GRACE_SECONDS = RESERVATION_SECONDS_AFTER_EXPIRY;
 
@@ -39,6 +39,8 @@ export async function createUpload(
   const expiresAt = now + UPLOAD_URL_TTL_SECONDS;
   const maxBytes = input.size; // the schema caps it at rule.maxBytes
 
+  // Free what this user no longer uses (failed unpins, never-attached uploads) before counting.
+  await sweepUserUploads(db, pinata, userId, now).catch(() => {});
   await checkBudget(db, maxBytes, now);
   const reserved = await reserveUpload(
     db,

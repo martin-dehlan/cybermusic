@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useApi } from "@/features/songs/hooks/useApi";
 import { useToast } from "@/components/ui/Toast";
 import type { Song, Track } from "@/types";
+import { IPFS_DELETE_NOTE } from "@/features/storage/schemas";
 
 type SongWithTracks = Song & { tracks?: Pick<Track, "id" | "instrument" | "status" | "ipfsUrl">[] };
 
@@ -46,7 +47,7 @@ export function SongList({ songs, onDelete }: SongListProps) {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm("Delete this song?")) return;
+    if (!confirm(`Delete this song and its tracks?\n\n${IPFS_DELETE_NOTE}`)) return;
     try {
       await deleteSong(id);
       onDelete?.(id);

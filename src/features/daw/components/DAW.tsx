@@ -21,6 +21,7 @@ import { TrackRow } from "./TrackRow";
 import { ClipLane } from "./ClipLane";
 import { TRACK_HEIGHT } from "./colors";
 import type { Track } from "@/types";
+import { IPFS_DELETE_NOTE } from "@/features/storage/schemas";
 
 interface TrackState {
   volume: number;
@@ -530,7 +531,7 @@ export function DAW({
 
   const handleDelete = useCallback(
     async (trackId: number) => {
-      if (!confirm("Delete this track?")) return;
+      if (!confirm(`Delete this track?\n\n${IPFS_DELETE_NOTE}`)) return;
       try {
         await deleteTrack(trackId);
         onTrackDeleted(trackId);
