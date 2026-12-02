@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "@/features/songs/hooks/useApi";
 import { useIpfs } from "@/features/storage/hooks/useIpfs";
+import { AudioRejected } from "@/features/storage/audio/prepare-audio";
 import { useRecorder } from "@/features/daw/hooks/useRecorder";
 import { useMetronome } from "@/features/daw/hooks/useMetronome";
 import { useAudioEngine, useEngineState } from "@/features/daw/hooks/useAudioEngine";
@@ -491,8 +492,8 @@ export function DAW({
           const updated = await uploadTrack(trackId, url);
           onTrackUpdated(updated);
           toast("Recording uploaded", "success");
-        } catch {
-          toast("Recording failed", "error");
+        } catch (err) {
+          toast(err instanceof AudioRejected ? err.message : "Recording failed", "error");
         } finally {
           setUploadingTrackId(null);
         }
@@ -518,8 +519,8 @@ export function DAW({
         const updated = await uploadTrack(trackId, url);
         onTrackUpdated(updated);
         toast("Track uploaded successfully", "success");
-      } catch {
-        toast("Failed to upload track", "error");
+      } catch (err) {
+        toast(err instanceof AudioRejected ? err.message : "Failed to upload track", "error");
       } finally {
         setUploadingTrackId(null);
       }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { prepareAudio } from "../audio/prepare-audio";
 import { baseMime, uploadProblem, type UploadKind, type UploadResult, type UploadTicket } from "../schemas";
 
 export type { UploadResult };
@@ -22,10 +23,12 @@ async function errorMessage(res: Response, fallback: string): Promise<string> {
  * 1. ask the API for a short-lived signed URL, 2. POST the file straight to Pinata,
  * 3. report the Pinata file id so the API can check and record it.
  */
-export async function uploadToIpfs(file: Blob): Promise<UploadResult> {
+export async function uploadToIpfs(input: Blob): Promise<UploadResult> {
+  const kind = kindFor(baseMime(input.type));
+  if (!kind) throw new Error(`Unsupported file type: ${input.type || "unknown"}`);
+  // Audio: check duration and decodability, compress to Opus/WebM (#24).
+  const file = kind === "audio" ? (await prepareAudio(input)).blob : input;
   const mimeType = baseMime(file.type);
-  const kind = kindFor(mimeType);
-  if (!kind) throw new Error(`Unsupported file type: ${file.type || "unknown"}`);
   const problem = uploadProblem(kind, mimeType, file.size);
   if (problem) throw new Error(problem);
 
@@ -39,7 +42,8 @@ export async function uploadToIpfs(file: Blob): Promise<UploadResult> {
 
   // Send the plain type (no codec parameters): the signed URL allows exact types only.
   const body = new FormData();
-  const name = file instanceof File ? file.name : "upload";
+  const original = input instanceof File ? input.name : "upload";
+  const name = file === input ? original : `${original.replace(/\.[^.]+$/, "")}.webm`;
   body.append("file", new File([file], name, { type: mimeType }));
   for (const [k, v] of Object.entries(ticket.fields)) body.append(k, v);
 
