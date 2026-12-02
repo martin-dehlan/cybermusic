@@ -45,56 +45,108 @@ export function playbackUrl(url: string): string {
 
 /**
  * fetch() an IPFS file, moving to the next gateway on a network error, a non-2xx answer
- * or a stalled request. Throws the last error when every gateway fails.
+ * or no answer within `timeoutMs`. The caller's signal also cancels the body download.
+ * Throws the last error when every gateway fails.
  */
 export async function fetchIpfs(
   url: string,
   init: RequestInit = {},
   { timeoutMs = 15_000, fetchImpl = fetch }: { timeoutMs?: number; fetchImpl?: typeof fetch } = {}
 ): Promise<Response> {
+  const outer = init.signal ?? undefined;
+  outer?.throwIfAborted();
   let lastError: unknown = new Error("No gateway to try");
   for (const candidate of playbackUrls(url)) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-    const outer = init.signal;
-    const onAbort = () => ctrl.abort();
-    outer?.addEventListener("abort", onAbort, { once: true });
+    const stall = new AbortController();
+    const timer = setTimeout(() => stall.abort(new DOMException("Gateway timed out", "TimeoutError")), timeoutMs);
+    const signal = outer ? AbortSignal.any([outer, stall.signal]) : stall.signal;
     try {
-      const res = await fetchImpl(candidate, { ...init, signal: ctrl.signal });
+      const res = await fetchImpl(candidate, { ...init, signal });
       if (res.ok) return res;
+      void res.body?.cancel().catch(() => {});
       lastError = new Error(`Gateway answered ${res.status}`);
     } catch (err) {
       if (outer?.aborted) throw err; // the caller cancelled: do not try the next gateway
       lastError = err;
     } finally {
-      clearTimeout(timer);
-      outer?.removeEventListener("abort", onAbort);
+      clearTimeout(timer); // the stall timer covers the wait for headers only
     }
   }
   throw lastError;
 }
 
+/** How long an <audio> element may take to load metadata before the next gateway is tried. */
+export const MEDIA_STALL_MS = 15_000;
+
 /**
  * Point an <audio> element at the first gateway and move to the next one when it fails
- * to load. Returns a cleanup function.
+ * or stalls. Playback resumes on the next gateway only if the element was playing (a
+ * paused preview stays paused). `onExhausted` runs when the last gateway fails too.
+ * Returns a cleanup function.
  */
-export function attachGatewayFallback(audio: HTMLMediaElement, url: string): () => void {
+export function attachGatewayFallback(
+  audio: HTMLMediaElement,
+  url: string,
+  { onExhausted, stallMs = MEDIA_STALL_MS }: { onExhausted?: () => void; stallMs?: number } = {}
+): () => void {
   const urls = playbackUrls(url);
   let i = 0;
-  let playRequested = false;
-  const onPlay = () => (playRequested = true);
-  const onError = () => {
-    if (i + 1 >= urls.length) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = () => {
+    clearTimeout(timer);
+    timer = setTimeout(advance, stallMs);
+  };
+  const loaded = () => clearTimeout(timer);
+  function advance() {
+    clearTimeout(timer);
+    if (i + 1 >= urls.length) {
+      onExhausted?.();
+      return;
+    }
+    const resume = !audio.paused;
     i += 1;
     audio.src = urls[i];
     audio.load();
-    if (playRequested) void audio.play().catch(() => {});
-  };
-  audio.addEventListener("play", onPlay);
-  audio.addEventListener("error", onError);
+    arm();
+    if (resume) void audio.play().catch(() => {});
+  }
+  audio.addEventListener("error", advance);
+  audio.addEventListener("loadedmetadata", loaded);
   audio.src = urls[0];
+  arm();
   return () => {
-    audio.removeEventListener("play", onPlay);
-    audio.removeEventListener("error", onError);
+    clearTimeout(timer);
+    audio.removeEventListener("error", advance);
+    audio.removeEventListener("loadedmetadata", loaded);
   };
+}
+
+/** The part of a WaveSurfer instance the fallback needs. */
+export interface LoadsUrls {
+  on(event: "error", cb: (err: Error) => void): unknown;
+  load(url: string): Promise<unknown>;
+}
+
+/**
+ * WaveSurfer: when the first gateway fails, try the next ones in turn. WaveSurfer 7 can
+ * emit "error" more than once for one failed load, so only the first event starts the
+ * fallback; after that each failure is seen through the rejected load() promise.
+ */
+export function attachWaveSurferFallback(ws: LoadsUrls, url: string): void {
+  const urls = playbackUrls(url);
+  let started = false;
+  ws.on("error", () => {
+    if (started || urls.length < 2) return;
+    started = true;
+    void (async () => {
+      for (const next of urls.slice(1)) {
+        try {
+          await ws.load(next);
+          return;
+        } catch {
+          // next gateway
+        }
+      }
+    })();
+  });
 }

@@ -15,7 +15,7 @@ import { TrackRow } from "./TrackRow";
 import { getTrackColor, TRACK_HEIGHT } from "./colors";
 import type { Track } from "@/types";
 import { IPFS_DELETE_NOTE } from "@/features/storage/schemas";
-import { playbackUrl, playbackUrls } from "@/features/storage/gateway";
+import { attachWaveSurferFallback, playbackUrl } from "@/features/storage/gateway";
 
 interface TrackState {
   track: Track;
@@ -113,12 +113,7 @@ export function DAW({
         interact: false,
         url: playbackUrl(ipfsUrl),
       });
-      // Gateway down or slow: try the next one (#27).
-      const fallbacks = playbackUrls(ipfsUrl).slice(1);
-      ws.on("error", () => {
-        const next = fallbacks.shift();
-        if (next) void ws.load(next).catch(() => {});
-      });
+      attachWaveSurferFallback(ws, ipfsUrl); // gateway down: try the next one (#27)
 
       wavesurferRefs.current.set(trackId, ws);
 

@@ -129,10 +129,21 @@ mixer and the exports:
   server builds the URLs for new uploads with it, and playback rewrites every stored
   IPFS URL to it by CID. Stored URLs keep whatever host they were saved with, so
   switching gateway needs no data migration.
+- **`NEXT_PUBLIC_IPFS_GATEWAY` is a build-time variable.** Next.js inlines it into the
+  client and server bundles, so set it in the build environment and rebuild after
+  changing it. A Worker runtime var or secret is ignored. It replaces
+  `PINATA_GATEWAY_URL` from #67, which no longer exists.
 - **Fallback:** `ipfs.io`, then `dweb.link`.
   - `fetchIpfs()` (exports, mixdown) moves on after an error status, a network error or
     15 s without an answer.
-  - `<audio>` elements and WaveSurfer move on when the media fails to load.
+  - `<audio>` elements move on when the media fails to load or has no metadata after
+    15 s. They resume only if they were playing, and a callback fires when every
+    gateway has failed (the mixdown then fails instead of hanging).
+  - WaveSurfer (DAW) moves on when a load fails. It emits "error" twice for one failure,
+    so only the first event starts the fallback.
+  - A real Chromium check (scratch harness, not in CI), with the primary and ipfs.io
+    returning 503, loaded from dweb.link for a playing `<audio>`, a paused one (which
+    stayed paused) and WaveSurfer.
   - Mock URLs (`/api/storage/mock/ipfs/…`) are never rewritten.
 - **Caching:** no proxy and no service worker, because files never pass through the
   Worker. On 2026-12-02, `gateway.pinata.cloud` answered with `Access-Control-Allow-Origin: *`,
@@ -167,7 +178,7 @@ answer 503.
 
 1. Create a Pinata API key with the scopes `org:files:read` and `org:files:write`.
 2. Put the JWT in `.env.local` locally, and as the Worker secret `PINATA_JWT` (M8.3).
-3. Create a dedicated gateway and set `NEXT_PUBLIC_IPFS_GATEWAY` to it (see Playback above).
+3. Create a dedicated gateway and set `NEXT_PUBLIC_IPFS_GATEWAY` to it in the **build** environment, then rebuild (see Playback above). Check its CORS and `Cache-Control` headers, as was done for the public gateway.
 4. Check once with a real upload. The docs don't confirm two points, and the code covers
    both: whether keyvalues set at signing reach the file (if not, the code falls back to
    matching the file name), and whether CORS allows the app's origin.

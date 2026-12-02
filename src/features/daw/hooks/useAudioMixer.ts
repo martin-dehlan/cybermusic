@@ -19,23 +19,20 @@ export function useAudioMixer() {
 
       try {
         // Create audio elements for each track
-        const audioElements = trackUrls.map((url) => {
-          const audio = new Audio();
-          audio.crossOrigin = "anonymous";
-          attachGatewayFallback(audio, url);
-          audio.volume = 1;
-          return audio;
-        });
-
-        // Wait for all to be ready
+        // Wait for all to be ready; fail instead of hanging when no gateway has a track.
+        const audioElements: HTMLAudioElement[] = [];
         await Promise.all(
-          audioElements.map(
-            (audio) =>
-              new Promise<void>((resolve) => {
-                audio.addEventListener("canplaythrough", () => resolve(), {
-                  once: true,
+          trackUrls.map(
+            (url) =>
+              new Promise<void>((resolve, reject) => {
+                const audio = new Audio();
+                audio.crossOrigin = "anonymous";
+                audio.volume = 1;
+                audio.addEventListener("canplaythrough", () => resolve(), { once: true });
+                attachGatewayFallback(audio, url, {
+                  onExhausted: () => reject(new Error("A track could not be loaded from IPFS")),
                 });
-                audio.load();
+                audioElements.push(audio);
               })
           )
         );

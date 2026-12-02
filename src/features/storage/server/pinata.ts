@@ -38,12 +38,11 @@ export interface PinataClient {
 
 const SIGN_URL = "https://uploads.pinata.cloud/v3/files/sign";
 const FILES_URL = "https://api.pinata.cloud/v3/files/public";
-const DEFAULT_GATEWAY = "https://gateway.pinata.cloud";
 
 /** Upload file name for an upload id (also used to match the file when keyvalues are missing). */
 export const uploadFileName = (uploadId: string) => `cm-${uploadId}`;
 
-export function livePinata(jwt: string, gateway = DEFAULT_GATEWAY, fetchImpl: typeof fetch = fetch): PinataClient {
+export function livePinata(jwt: string, gateway = playbackGateways()[0], fetchImpl: typeof fetch = fetch): PinataClient {
   const auth = { Authorization: `Bearer ${jwt}` };
   return {
     mode: "live",

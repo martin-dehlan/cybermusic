@@ -40,9 +40,9 @@ export function SongList({ songs, onDelete }: SongListProps) {
 
     audioRef.current?.pause();
     const audio = new Audio();
-    attachGatewayFallback(audio, previewUrl);
+    attachGatewayFallback(audio, previewUrl, { onExhausted: () => setPlayingSongId(null) });
     audio.volume = 0.7;
-    audio.play();
+    void audio.play().catch(() => {}); // a failing gateway is retried by the fallback
     audio.onended = () => setPlayingSongId(null);
     audioRef.current = audio;
     setPlayingSongId(song.id);

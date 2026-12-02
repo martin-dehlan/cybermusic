@@ -1,5 +1,13 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { attachGatewayFallback, cidFromUrl, fetchIpfs, playbackGateways, playbackUrl, playbackUrls } from "./gateway";
+import {
+  attachGatewayFallback,
+  attachWaveSurferFallback,
+  cidFromUrl,
+  fetchIpfs,
+  playbackGateways,
+  playbackUrl,
+  playbackUrls,
+} from "./gateway";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -91,6 +99,7 @@ describe("fetchIpfs", () => {
 describe("attachGatewayFallback", () => {
   class FakeAudio extends EventTarget {
     src = "";
+    paused = true;
     loads = 0;
     plays = 0;
     load() {
@@ -98,22 +107,98 @@ describe("attachGatewayFallback", () => {
     }
     play() {
       this.plays += 1;
-      this.dispatchEvent(new Event("play"));
+      this.paused = false;
       return Promise.resolve();
     }
+    pause() {
+      this.paused = true;
+    }
   }
+  const fake = () => new FakeAudio();
+  const el = (a: FakeAudio) => a as unknown as HTMLMediaElement;
 
   it("starts on the first gateway and moves on errors, resuming playback", () => {
-    const audio = new FakeAudio();
-    const off = attachGatewayFallback(audio as unknown as HTMLMediaElement, "ipfs://bafyAud");
+    const audio = fake();
+    const onExhausted = vi.fn();
+    const off = attachGatewayFallback(el(audio), "ipfs://bafyAud", { onExhausted });
     expect(audio.src).toBe("https://gateway.pinata.cloud/ipfs/bafyAud");
     void audio.play();
     audio.dispatchEvent(new Event("error"));
     expect(audio.src).toBe("https://ipfs.io/ipfs/bafyAud");
     expect(audio.plays).toBe(2);
     audio.dispatchEvent(new Event("error"));
+    expect(onExhausted).not.toHaveBeenCalled();
     audio.dispatchEvent(new Event("error")); // no more gateways: stays on the last
     expect(audio.src).toBe("https://dweb.link/ipfs/bafyAud");
+    expect(onExhausted).toHaveBeenCalledTimes(1);
     off();
+  });
+
+  it("does not start a preview the user paused while the gateway was failing", () => {
+    const audio = fake();
+    attachGatewayFallback(el(audio), "ipfs://bafyP");
+    void audio.play();
+    audio.pause(); // user moved on to another song
+    audio.dispatchEvent(new Event("error"));
+    expect(audio.src).toBe("https://ipfs.io/ipfs/bafyP");
+    expect(audio.plays).toBe(1);
+  });
+
+  it("moves on when a gateway stalls, but not once metadata has loaded", () => {
+    vi.useFakeTimers();
+    try {
+      const audio = fake();
+      attachGatewayFallback(el(audio), "ipfs://bafyS", { stallMs: 1000 });
+      vi.advanceTimersByTime(1001);
+      expect(audio.src).toBe("https://ipfs.io/ipfs/bafyS");
+      audio.dispatchEvent(new Event("loadedmetadata"));
+      vi.advanceTimersByTime(5000);
+      expect(audio.src).toBe("https://ipfs.io/ipfs/bafyS");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("attachWaveSurferFallback", () => {
+  it("tries each fallback once, even when WaveSurfer emits error twice per failure", async () => {
+    const handlers: ((e: Error) => void)[] = [];
+    const loads: string[] = [];
+    const emit = () => handlers.forEach((h) => h(new Error("load failed")));
+    const ws = {
+      on: (_e: "error", cb: (e: Error) => void) => handlers.push(cb),
+      load: async (u: string) => {
+        loads.push(u);
+        if (u.includes("ipfs.io")) {
+          emit(); // load() emits on failure...
+          throw new Error("ipfs.io down"); // ...and rethrows
+        }
+      },
+    };
+    attachWaveSurferFallback(ws, "ipfs://bafyW");
+    emit();
+    emit(); // the constructor's catch emits the first failure again
+    await new Promise((r) => setTimeout(r, 0));
+    expect(loads).toEqual(["https://ipfs.io/ipfs/bafyW", "https://dweb.link/ipfs/bafyW"]);
+  });
+});
+
+describe("fetchIpfs and the caller's signal", () => {
+  it("does not start when already aborted, and passes the signal to the body", async () => {
+    const ctrl = new AbortController();
+    ctrl.abort();
+    const fetchImpl = vi.fn();
+    await expect(fetchIpfs("ipfs://bafyX", { signal: ctrl.signal }, { fetchImpl: fetchImpl as never })).rejects.toThrow();
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    const live = new AbortController();
+    let seen: AbortSignal | undefined;
+    const ok = (async (_u: string | URL | Request, init?: RequestInit) => {
+      seen = init?.signal ?? undefined;
+      return new Response("x");
+    }) as typeof fetch;
+    await fetchIpfs("ipfs://bafyX", { signal: live.signal }, { fetchImpl: ok });
+    live.abort();
+    expect(seen?.aborted).toBe(true); // a body still downloading would be cancelled
   });
 });
