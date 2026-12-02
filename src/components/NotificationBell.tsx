@@ -25,9 +25,7 @@ export function NotificationBell() {
     let cancelled = false;
     const load = async () => {
       try {
-        const res = await fetch("/api/notifications", {
-          headers: { "x-user-id": userId },
-        });
+        const res = await fetch("/api/notifications");
         if (!res.ok) return;
         const data = await res.json();
         if (cancelled) return;
@@ -51,7 +49,6 @@ export function NotificationBell() {
     if (!userId || unreadCount === 0) return;
     await fetch("/api/notifications", {
       method: "PATCH",
-      headers: { "x-user-id": userId },
     });
     setNotifications((prev) => prev.map((n) => ({ ...n, read: 1 })));
   };

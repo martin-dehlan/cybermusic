@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const POST = withErrors<Ctx>(async (req, { params }) => {
   await rateLimit(req as NextRequest, { limit: 10, windowMs: 60_000, scope: "fork" });
   const { id } = await params;
-  const userId = await requireUserId(req as NextRequest);
+  const userId = await requireUserId();
 
   const db = await getDb();
   const original = await db.first<{

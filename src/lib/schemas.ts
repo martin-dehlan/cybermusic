@@ -23,10 +23,6 @@ const ipfsUrl = z.string().url().max(500).refine(
   "Must be an IPFS URL"
 );
 
-const ethAddress = z
-  .string()
-  .regex(/^0x[a-fA-F0-9]{40}$/, "Invalid Ethereum address");
-
 export const createSongSchema = z.object({
   name: z.string().trim().min(1).max(200),
   duration: z.number().int().min(1).max(3600),
@@ -59,13 +55,15 @@ export const createCommentSchema = z.object({
   body: z.string().trim().min(1).max(1000),
 });
 
-export const connectWalletSchema = z.object({
-  address: ethAddress,
+/** A SIWE proof: the EIP-4361 message as signed, and its signature. */
+export const siweProofSchema = z.object({
+  message: z.string().min(1).max(4000),
+  // Up to ~20k chars: ERC-6492 signatures of undeployed smart wallets carry deploy data.
+  signature: z.string().regex(/^0x[0-9a-fA-F]+$/).max(20000),
 });
 
-export const walletAuthSchema = z.object({
-  address: ethAddress,
-});
+/** Linking a wallet needs proof of control, not just an address. */
+export const connectWalletSchema = siweProofSchema;
 
 export const tracksQuerySchema = z.object({
   status: z.enum(TRACK_STATUS).optional(),

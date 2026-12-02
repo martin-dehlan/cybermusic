@@ -28,7 +28,7 @@ export const GET = withErrors<Ctx>(async (_req, { params }) => {
 export const POST = withErrors<Ctx>(async (req, { params }) => {
   await rateLimit(req as NextRequest, { limit: 10, windowMs: 60_000, scope: "comment" });
   const { id } = await params;
-  const userId = await requireUserId(req as NextRequest);
+  const userId = await requireUserId();
   const { body: commentBody } = await parseJson(req, createCommentSchema);
 
   const db = await getDb();

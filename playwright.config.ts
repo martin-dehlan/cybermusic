@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import path from "node:path";
+import { E2E_AUTH_SECRET } from "./e2e/auth";
 
 const PORT = process.env.PLAYWRIGHT_PORT ?? "3100";
 const baseURL = `http://localhost:${PORT}`;
@@ -33,6 +34,9 @@ export default defineConfig({
     env: {
       PORT,
       CYBERMUSIC_DB_PATH: TEST_DB_PATH,
+      // Test-only secret so e2e/auth.ts can mint session cookies for seeded users.
+      NEXTAUTH_SECRET: E2E_AUTH_SECRET,
+      AUTH_SECRET: E2E_AUTH_SECRET,
     },
   },
 });

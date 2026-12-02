@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { requireUserId } from "@/lib/api-auth";
 import { getDb } from "@/lib/db";
 import { withErrors, Forbidden, NotFound } from "@/lib/api-error";
@@ -7,7 +7,7 @@ type Ctx = { params: Promise<{ id: string }> };
 
 export const DELETE = withErrors<Ctx>(async (req, { params }) => {
   const { id } = await params;
-  const userId = await requireUserId(req as NextRequest);
+  const userId = await requireUserId();
 
   const db = await getDb();
   const track = await db.first<{ creator_id: string }>(

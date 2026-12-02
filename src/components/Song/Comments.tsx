@@ -18,7 +18,7 @@ interface CommentsProps {
 }
 
 export function Comments({ songId }: CommentsProps) {
-  const { userId, isLoggedIn } = useAuth();
+  const { isLoggedIn } = useAuth();
   const { toast } = useToast();
   const [comments, setComments] = useState<Comment[]>([]);
   const [body, setBody] = useState("");
@@ -44,7 +44,6 @@ export function Comments({ songId }: CommentsProps) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(userId ? { "x-user-id": userId } : {}),
         },
         body: JSON.stringify({ body: body.trim() }),
       });

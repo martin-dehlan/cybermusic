@@ -1,32 +1,35 @@
-import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { withErrors, Conflict, Unauthorized } from "@/lib/api-error";
 import { parseJson } from "@/lib/api-validate";
 import { connectWalletSchema } from "@/lib/schemas";
+import { requireUserId } from "@/lib/api-auth";
+import { rateLimit } from "@/lib/rate-limit";
+import { expectedSiweSite, isUniqueViolation, verifySiweProof } from "@/lib/siwe";
 
+const LINKED_ELSEWHERE = "Wallet already linked to another account";
+
+/** Link a wallet to the signed-in account. Needs a SIWE proof made for linking. */
 export const PUT = withErrors(async (req) => {
-  const session = await auth();
-  if (!session?.user?.id) throw Unauthorized();
-
-  const { address } = await parseJson(req, connectWalletSchema);
-  const normalizedAddress = address.toLowerCase();
+  await rateLimit(req as NextRequest, { limit: 10, windowMs: 60_000, scope: "connect-wallet" });
+  const userId = await requireUserId();
+  const proof = await parseJson(req, connectWalletSchema);
   const db = await getDb();
 
-  const existing = await db.first<{ id: string }>(
-    "SELECT id FROM users WHERE address = ?",
-    normalizedAddress
-  );
+  const address = await verifySiweProof(db, proof, expectedSiweSite(req.url), "link-wallet");
+  if (!address) throw Unauthorized("Wallet signature could not be verified");
 
-  if (existing && existing.id !== session.user.id) {
-    throw Conflict("Wallet already linked to another account");
+  const existing = await db.first<{ id: string }>("SELECT id FROM users WHERE address = ?", address);
+  if (existing && existing.id !== userId) throw Conflict(LINKED_ELSEWHERE);
+
+  try {
+    const { changes } = await db.run("UPDATE users SET address = ? WHERE id = ?", address, userId);
+    // A session whose user row is gone (deleted account) links nothing.
+    if (changes !== 1) throw Unauthorized();
+  } catch (err) {
+    // Lost a race against another account linking the same wallet.
+    if (isUniqueViolation(err)) throw Conflict(LINKED_ELSEWHERE);
+    throw err;
   }
-
-  await db.run(
-    "UPDATE users SET address = ? WHERE id = ?",
-    normalizedAddress,
-    session.user.id
-  );
-
-  return NextResponse.json({ success: true, address: normalizedAddress });
+  return NextResponse.json({ success: true, address });
 });

@@ -189,7 +189,6 @@ export default function SongDetail() {
               try {
                 const res = await fetch(`/api/songs/${songId}/fork`, {
                   method: "POST",
-                  headers: userId ? { "x-user-id": userId } : {},
                 });
                 if (!res.ok) throw new Error();
                 const forked = await res.json();

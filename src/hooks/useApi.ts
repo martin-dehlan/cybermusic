@@ -1,21 +1,18 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { useAuth } from "./useAuth";
 import type { Song, Track } from "@/types";
 
 type SongWithTracks = Song & { tracks: Track[] };
 
 export function useApi() {
   const [loading, setLoading] = useState(false);
-  const { userId } = useAuth();
 
   const authHeaders = useCallback(
     (): Record<string, string> => ({
       "Content-Type": "application/json",
-      ...(userId ? { "x-user-id": userId } : {}),
     }),
-    [userId]
+    []
   );
 
   const fetchSongs = useCallback(async (creatorId?: string): Promise<Song[]> => {

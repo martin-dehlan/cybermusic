@@ -96,6 +96,8 @@ async function createSqliteAdapter(): Promise<Db> {
   }[];
   if (!songCols.find((c) => c.name === "genre")) runMigration("004_genres.sql");
   if (!songCols.find((c) => c.name === "plays")) runMigration("005_plays.sql");
+  if (!has("siwe_used_nonces")) runMigration("006_siwe_nonces.sql");
+  if (!has("user_identities")) runMigration("007_user_identities.sql");
 
   return {
     async first<T>(sql: string, ...params: unknown[]) {

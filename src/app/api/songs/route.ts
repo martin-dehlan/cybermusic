@@ -39,7 +39,7 @@ export const GET = withErrors(async (req) => {
 
 export const POST = withErrors(async (req) => {
   await rateLimit(req as NextRequest, { limit: 30, windowMs: 60_000, scope: "song:create" });
-  const userId = await requireUserId(req as NextRequest);
+  const userId = await requireUserId();
   const { name, duration, bpm, genre } = await parseJson(req, createSongSchema);
 
   const db = await getDb();
