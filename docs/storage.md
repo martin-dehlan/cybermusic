@@ -120,6 +120,34 @@ Pinata (`DELETE /v3/files/public/:id`) and its `uploads` row is deleted, which f
   the files, but content on IPFS can stay available from other copies
   (`IPFS_DELETE_NOTE`). Unpinning removes only our copy.
 
+## Playback: gateway, caching, fallback (#27)
+
+`src/features/storage/gateway.ts`, used by the DAW waveforms, the song-list preview, the
+mixer and the exports:
+
+- **Gateway:** `NEXT_PUBLIC_IPFS_GATEWAY`, default `https://gateway.pinata.cloud`. The
+  server builds the URLs for new uploads with it, and playback rewrites every stored
+  IPFS URL to it by CID. Stored URLs keep whatever host they were saved with, so
+  switching gateway needs no data migration.
+- **Fallback:** `ipfs.io`, then `dweb.link`.
+  - `fetchIpfs()` (exports, mixdown) moves on after an error status, a network error or
+    15 s without an answer.
+  - `<audio>` elements and WaveSurfer move on when the media fails to load.
+  - Mock URLs (`/api/storage/mock/ipfs/…`) are never rewritten.
+- **Caching:** no proxy and no service worker, because files never pass through the
+  Worker. On 2026-12-02, `gateway.pinata.cloud` answered with `Access-Control-Allow-Origin: *`,
+  Range support (206) and `Cache-Control: public, max-age=29030400` (about 336 days), so
+  the browser's HTTP cache keeps audio it has fetched. Content-addressed files never
+  change, so long caching is safe.
+- **The public fallbacks are best effort.** In the same check, `ipfs.io` and `dweb.link`
+  answered 429 (rate limited, also CORS `*`). They help when Pinata's gateway has an
+  outage, but you can't count on them.
+- **Recommended for launch:** a Pinata dedicated gateway (`<name>.mypinata.cloud`, one is
+  included in the free plan; check its bandwidth limits) as `NEXT_PUBLIC_IPFS_GATEWAY`.
+  The shared public gateway is rate limited and not meant for production traffic.
+- **Covers (`<img>`) still load from the URL as stored, with no fallback.** That is a
+  follow-up for the UI lane.
+
 ## Mock (until the Pinata key exists)
 
 If `PINATA_JWT` is unset and `NODE_ENV` is not `production`, `getPinata()` returns an
@@ -139,7 +167,7 @@ answer 503.
 
 1. Create a Pinata API key with the scopes `org:files:read` and `org:files:write`.
 2. Put the JWT in `.env.local` locally, and as the Worker secret `PINATA_JWT` (M8.3).
-3. Optional: set `PINATA_GATEWAY_URL` to a dedicated gateway. M3.5 (#27) decides the gateway.
+3. Create a dedicated gateway and set `NEXT_PUBLIC_IPFS_GATEWAY` to it (see Playback above).
 4. Check once with a real upload. The docs don't confirm two points, and the code covers
    both: whether keyvalues set at signing reach the file (if not, the code falls back to
    matching the file name), and whether CORS allows the app's origin.

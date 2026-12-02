@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { fetchIpfs } from "@/features/storage/gateway";
 
 interface ExportOptions {
   tracks: { name: string; instrument: string; url: string }[];
@@ -14,7 +15,7 @@ export function useAudioExport() {
 
   /** Download a single track as its original format */
   const downloadTrack = useCallback(async (url: string, filename: string) => {
-    const res = await fetch(url);
+    const res = await fetchIpfs(url);
     const blob = await res.blob();
     const ext = blob.type.includes("wav")
       ? "wav"
@@ -82,7 +83,7 @@ export function useAudioExport() {
         // Fetch and decode all audio buffers
         const buffers = await Promise.all(
           tracks.map(async (t) => {
-            const res = await fetch(t.url);
+            const res = await fetchIpfs(t.url);
             const arrayBuf = await res.arrayBuffer();
             return offlineCtx.decodeAudioData(arrayBuf);
           })

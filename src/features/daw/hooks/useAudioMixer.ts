@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { attachGatewayFallback } from "@/features/storage/gateway";
 
 interface MixOptions {
   trackUrls: string[];
@@ -19,8 +20,9 @@ export function useAudioMixer() {
       try {
         // Create audio elements for each track
         const audioElements = trackUrls.map((url) => {
-          const audio = new Audio(url);
+          const audio = new Audio();
           audio.crossOrigin = "anonymous";
+          attachGatewayFallback(audio, url);
           audio.volume = 1;
           return audio;
         });

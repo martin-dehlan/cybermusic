@@ -6,6 +6,7 @@ import { useApi } from "@/features/songs/hooks/useApi";
 import { useToast } from "@/components/ui/Toast";
 import type { Song, Track } from "@/types";
 import { IPFS_DELETE_NOTE } from "@/features/storage/schemas";
+import { attachGatewayFallback } from "@/features/storage/gateway";
 
 type SongWithTracks = Song & { tracks?: Pick<Track, "id" | "instrument" | "status" | "ipfsUrl">[] };
 
@@ -38,7 +39,8 @@ export function SongList({ songs, onDelete }: SongListProps) {
     }
 
     audioRef.current?.pause();
-    const audio = new Audio(previewUrl);
+    const audio = new Audio();
+    attachGatewayFallback(audio, previewUrl);
     audio.volume = 0.7;
     audio.play();
     audio.onended = () => setPlayingSongId(null);

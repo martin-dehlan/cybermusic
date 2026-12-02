@@ -1,5 +1,6 @@
 import { HttpError } from "@/lib/api-error";
 import { mockPinata } from "./pinata-mock";
+import { playbackGateways } from "../gateway";
 
 /** A file as Pinata's v3 Files API describes it (only the fields we use). */
 export interface PinataFile {
@@ -104,7 +105,7 @@ export function getPinataOrNull(origin: string): PinataClient | null {
  */
 export function getPinata(origin: string): PinataClient {
   const jwt = process.env.PINATA_JWT;
-  if (jwt) return livePinata(jwt, process.env.PINATA_GATEWAY_URL || DEFAULT_GATEWAY);
+  if (jwt) return livePinata(jwt, playbackGateways()[0]);
   if (mockAllowed()) return mockPinata(origin);
   throw new HttpError(503, "IPFS not configured");
 }
