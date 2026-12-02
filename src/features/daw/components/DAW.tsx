@@ -75,7 +75,7 @@ export function DAW({
   const { toast } = useToast();
 
   // Playback runs on the audio engine; wavesurfer only draws waveforms.
-  const engine = useAudioEngine();
+  const { engine, failed: engineFailed } = useAudioEngine();
   const engineState = useEngineState(engine);
   const playing = engineState.status === "playing";
   const timelineDuration = engineState.duration || duration;
@@ -217,7 +217,24 @@ export function DAW({
   }, [engine, tracksKey]);
 
   useEffect(() => {
+    if (engineFailed) toast("Audio engine failed to load. Reload the page to try again.", "error");
+  }, [engineFailed, toast]);
+
+  // Channel strips follow trackStates; strips of tracks that went away are removed.
+  const mixedTracksRef = useRef<{ engine: typeof engine; ids: Set<string> }>({
+    engine: null,
+    ids: new Set(),
+  });
+  useEffect(() => {
     if (!engine) return;
+    if (mixedTracksRef.current.engine !== engine) {
+      mixedTracksRef.current = { engine, ids: new Set() };
+    }
+    const ids = new Set([...trackStates.keys()].map(String));
+    mixedTracksRef.current.ids.forEach((id) => {
+      if (!ids.has(id)) engine.removeTrack(id);
+    });
+    mixedTracksRef.current.ids = ids;
     trackStates.forEach((ts, id) =>
       engine.setTrackMix(String(id), {
         volume: ts.volume,
@@ -496,7 +513,7 @@ export function DAW({
     <div className="bg-[#0c0c0e] rounded-xl overflow-hidden border border-zinc-800/50 shadow-2xl select-none">
       <TransportBar
         playing={playing}
-        canPlay={uploadedCount > 0}
+        canPlay={uploadedCount > 0 && engine !== null}
         currentTime={currentTime}
         timelineDuration={timelineDuration}
         bpm={bpm}

@@ -58,6 +58,7 @@ const DECLICK_SECONDS = 0.004;
 interface EngineTrack {
   channel: ToneNS.Channel;
   clips: Clip[];
+  mix: TrackMix;
   /** Transport event id per clip id. */
   events: Map<string, number>;
 }
@@ -75,6 +76,16 @@ export class AudioEngine {
   /** Clips already started since the last transport (re)start; guards against double starts. */
   private startedThisRun = new Set<string>();
   private endEvent: number | null = null;
+  /**
+   * Audio time of the last transport start/halt. Tone emits start/stop/pause before it has
+   * processed the ticks leading up to that moment; events from those stale ticks are
+   * ignored so they cannot start sources nothing will stop.
+   */
+  private runFrom = 0;
+  /** Set when playback paused at the end of the arrangement; the next play rewinds. */
+  private atEnd = false;
+  /** A seek the transport has not reached yet (Tone applies it on the next tick). */
+  private pendingSeek: { until: number; seconds: number } | null = null;
   private state: EngineState;
   private readonly listeners = new Set<Listener>();
   private disposed = false;
@@ -121,7 +132,12 @@ export class AudioEngine {
   /** Current playback position in seconds, as heard (not including lookahead). */
   getPosition(): number {
     if (this.transport.state !== "started") return this.transport.seconds;
-    return Math.max(0, this.transport.getSecondsAtTime(this.Tone.immediate()));
+    const now = this.Tone.immediate();
+    if (this.pendingSeek) {
+      if (now < this.pendingSeek.until) return this.pendingSeek.seconds;
+      this.pendingSeek = null;
+    }
+    return Math.max(0, this.transport.getSecondsAtTime(now));
   }
 
   // ---------------------------------------------------------------- transport
@@ -136,7 +152,11 @@ export class AudioEngine {
     await this.resume();
     if (this.disposed) return;
     const { duration, loop } = this.state;
-    if (!loop && duration > 0 && this.transport.seconds >= duration) this.transport.seconds = 0;
+    // Compare with a tick of tolerance: the paused position is float-accumulated.
+    if (!loop && duration > 0 && (this.atEnd || this.transport.seconds >= duration - this.tickSeconds())) {
+      this.transport.ticks = 0;
+    }
+    this.atEnd = false;
     this.transport.start();
     this.setState({ status: "playing" });
   }
@@ -150,14 +170,26 @@ export class AudioEngine {
   /** Stops and returns to the start. */
   stop(): void {
     this.transport.stop();
-    this.transport.seconds = 0;
+    this.transport.ticks = 0;
+    this.atEnd = false;
+    this.pendingSeek = null;
     if (this.state.status !== "stopped") this.setState({ status: "stopped" });
   }
 
   seek(seconds: number): void {
     if (!Number.isFinite(seconds)) return;
-    // While running, Tone emits stop+start around the jump, which resyncs sources.
-    this.transport.seconds = Math.max(0, seconds);
+    const target = Math.max(0, seconds);
+    this.atEnd = false;
+    if (this.transport.state === "started") {
+      this.pendingSeek = { until: this.Tone.now() + this.tickSeconds(), seconds: target };
+    }
+    // Whole ticks keep clip events on the grid they were scheduled on. While running, Tone
+    // emits stop+start around the jump, which resyncs sources.
+    this.transport.ticks = Math.round(this.transport.toTicks(target));
+  }
+
+  private tickSeconds(): number {
+    return 60 / this.transport.bpm.value / this.transport.PPQ;
   }
 
   setTempo(bpm: number): void {
@@ -239,18 +271,24 @@ export class AudioEngine {
         volume: this.Tone.gainToDb(DEFAULT_TRACK_MIX.volume),
         pan: DEFAULT_TRACK_MIX.pan,
       }).connect(this.master);
-      track = { channel, clips: [], events: new Map() };
+      track = { channel, clips: [], mix: { ...DEFAULT_TRACK_MIX }, events: new Map() };
       this.tracks.set(trackId, track);
     }
     return track;
   }
 
   setTrackMix(trackId: string, mix: Partial<TrackMix>): void {
-    const { channel } = this.ensureTrack(trackId);
-    if (mix.volume !== undefined) channel.volume.value = this.Tone.gainToDb(clamp(mix.volume, 0, 1));
-    if (mix.pan !== undefined) channel.pan.value = clamp(mix.pan, -1, 1);
-    if (mix.muted !== undefined) channel.mute = mix.muted;
-    if (mix.solo !== undefined) channel.solo = mix.solo;
+    const track = this.ensureTrack(trackId);
+    const next = { ...track.mix, ...mix };
+    next.volume = clamp(next.volume, 0, 1);
+    next.pan = clamp(next.pan, -1, 1);
+    track.mix = next;
+    // Mute is applied through volume, never Channel.mute: Tone treats -Infinity dB as
+    // "muted", so a fader at 0 plus `mute = false` would restore the old level.
+    track.channel.volume.value =
+      next.muted || next.volume <= 0 ? -Infinity : this.Tone.gainToDb(next.volume);
+    track.channel.pan.value = next.pan;
+    track.channel.solo = next.solo;
   }
 
   setMasterVolume(volume: number): void {
@@ -276,17 +314,16 @@ export class AudioEngine {
     if (!track) return;
     this.clearTrackEvents(track);
     track.clips = [];
-    this.active.forEach((owner, source) => {
-      if (owner !== track) return;
-      this.active.delete(source);
-      source.dispose();
-    });
-    track.channel.dispose();
+    this.stopSources(this.Tone.immediate(), track);
+    track.channel.solo = false;
+    // Let the declick fade finish before tearing down the strip (sources dispose on end).
+    setTimeout(() => track.channel.dispose(), 100);
     this.tracks.delete(trackId);
     this.afterArrangementChange();
   }
 
   private afterArrangementChange() {
+    this.atEnd = false;
     this.scheduleEnd();
     const duration = arrangementDuration([...this.tracks.values()].flatMap((t) => t.clips));
     if (duration !== this.state.duration) this.setState({ duration });
@@ -297,7 +334,7 @@ export class AudioEngine {
   private scheduleTrack(track: EngineTrack) {
     for (const clip of track.clips) {
       const id = this.transport.schedule((time) => {
-        if (this.startedThisRun.has(clip.id)) return;
+        if (this.isStale(time) || this.startedThisRun.has(clip.id)) return;
         this.startClip(track, clip, time, clip.offset, clip.duration, false);
       }, clip.start);
       track.events.set(clip.id, id);
@@ -324,7 +361,8 @@ export class AudioEngine {
     const duration = arrangementDuration([...this.tracks.values()].flatMap((t) => t.clips));
     if (this.state.loop || duration <= 0) return;
     this.endEvent = this.transport.schedule((time) => {
-      if (this.transport.loop) return;
+      if (this.transport.loop || this.isStale(time)) return;
+      this.atEnd = true;
       this.transport.pause(time);
       this.Tone.getDraw().schedule(() => {
         if (this.state.status === "playing") this.setState({ status: "paused" });
@@ -334,11 +372,13 @@ export class AudioEngine {
 
   /** Transport (re)started at `position` (play, seek, loop wrap): start clips already underway. */
   private handleStart = (time: number, position: number) => {
+    this.runFrom = time;
     this.startedThisRun = new Set();
     this.startUnderway(time, position);
   };
 
   private handleHalt = (time: number) => {
+    this.runFrom = time;
     this.stopSources(time);
     this.startedThisRun = new Set();
   };
@@ -353,7 +393,7 @@ export class AudioEngine {
     position: number,
     filter: (track: EngineTrack, clip: Clip) => boolean = () => true
   ) {
-    const lookahead = 60 / this.transport.bpm.value / this.transport.PPQ;
+    const lookahead = this.tickSeconds();
     this.tracks.forEach((track) => {
       for (const clip of track.clips) {
         if (!filter(track, clip)) continue;
@@ -365,8 +405,13 @@ export class AudioEngine {
     });
   }
 
+  private isStale(time: number): boolean {
+    return time < this.runFrom - 1e-9;
+  }
+
   private stopSources(time: number, track?: EngineTrack) {
-    const at = Math.max(time, this.Tone.now());
+    // Floor at "now without lookahead": loop and end events arrive with their tick time.
+    const at = Math.max(time, this.Tone.immediate());
     this.active.forEach((owner, source) => {
       if (!track || owner === track) source.stop(at);
     });

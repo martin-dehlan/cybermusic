@@ -54,6 +54,16 @@ class FakeTransport {
       this._seconds = s;
     }
   }
+  toTicks(s: number) {
+    return (s / (60 / this.bpm.value)) * this.PPQ;
+  }
+  set ticks(t: number) {
+    this.seconds = (t / this.PPQ) * (60 / this.bpm.value);
+  }
+  /** Test hook: put the (paused) position somewhere without emitting. */
+  forceSeconds(s: number) {
+    this._seconds = s;
+  }
   getSecondsAtTime() {
     return this._seconds;
   }
@@ -93,6 +103,7 @@ interface StartCall {
 function makeFakeTone() {
   const transport = new FakeTransport();
   const sources: StartCall[] = [];
+  const channels: Array<{ volume: { value: number }; solo: boolean; disposed: boolean }> = [];
   const durations = new Map<string, number>();
   const loads: Array<{ url: string; resolve: () => void }> = [];
 
@@ -117,15 +128,28 @@ function makeFakeTone() {
       this.volume = { value: db };
     }
   }
+  /** Mirrors Tone 15's Volume: "muted" means volume === -Infinity. */
   class Channel extends Node {
     volume: { value: number };
     pan: { value: number };
-    mute = false;
     solo = false;
+    private unmuted = 0;
     constructor(opts: { volume: number; pan: number }) {
       super();
       this.volume = { value: opts.volume };
       this.pan = { value: opts.pan };
+      channels.push(this);
+    }
+    get mute() {
+      return this.volume.value === -Infinity;
+    }
+    set mute(m: boolean) {
+      if (!this.mute && m) {
+        this.unmuted = this.volume.value;
+        this.volume.value = -Infinity;
+      } else if (this.mute && !m) {
+        this.volume.value = this.unmuted;
+      }
     }
   }
   class ToneAudioBuffer {
@@ -189,7 +213,7 @@ function makeFakeTone() {
     return p;
   }
 
-  return { Tone: Tone as unknown as ToneModule, transport, sources, loads, durations, drawQueue, load };
+  return { Tone: Tone as unknown as ToneModule, transport, sources, channels, loads, durations, drawQueue, load };
 }
 
 const clip = (over: Partial<Clip> = {}): Clip => ({
@@ -390,8 +414,51 @@ describe("AudioEngine", () => {
     engine.setClips("t1", [clip({ start: 0 })]);
     await engine.play();
     engine.removeTrack("t1");
-    expect(fake.sources[0].disposed).toBe(true);
+    expect(fake.sources[0].stoppedAt).toBe(10);
     expect(engine.getState().duration).toBe(0);
+  });
+
+  it("a fader at zero stays silent, and unmuting restores the fader level", () => {
+    engine.setTrackMix("t1", { volume: 0.5, muted: true });
+    const ch = fake.channels[0];
+    expect(ch.volume.value).toBe(-Infinity);
+    engine.setTrackMix("t1", { volume: 0, muted: false });
+    expect(ch.volume.value).toBe(-Infinity);
+    engine.setTrackMix("t1", { volume: 1 });
+    expect(ch.volume.value).toBe(0);
+    engine.setTrackMix("t1", { muted: true });
+    engine.setTrackMix("t1", { muted: false });
+    expect(ch.volume.value).toBe(0);
+  });
+
+  it("rewinds on play after the end even if the paused position is a hair short", async () => {
+    await fake.load(engine, "a", 10);
+    engine.setClips("t1", [clip()]);
+    await engine.play();
+    fake.transport.fireAt(6, 16);
+    fake.drawQueue.forEach((fn) => fn());
+    fake.transport.forceSeconds(6 - 1e-9);
+    await engine.play();
+    expect(fake.transport.seconds).toBe(0);
+  });
+
+  it("ignores clip and end events from ticks before the last halt", async () => {
+    await fake.load(engine, "a", 10);
+    engine.setClips("t1", [clip()]);
+    await engine.play();
+    fake.transport.now = 20;
+    engine.pause();
+    fake.transport.fireAt(2, 19.99);
+    fake.transport.fireAt(6, 19.99);
+    expect(fake.sources).toHaveLength(0);
+    expect(fake.transport.state).toBe("paused");
+    expect(engine.getState().status).toBe("paused");
+  });
+
+  it("removing a track releases its channel and solo", () => {
+    engine.setTrackMix("t1", { solo: true });
+    engine.removeTrack("t1");
+    expect(fake.channels[0].solo).toBe(false);
   });
 
   it("dispose detaches from the shared transport", async () => {
