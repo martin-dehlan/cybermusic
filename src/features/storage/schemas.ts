@@ -30,6 +30,19 @@ export const UPLOAD_KINDS = {
 } as const;
 
 export type UploadKind = keyof typeof UPLOAD_KINDS;
+
+/** Audio rules the browser applies before upload (the server cannot see the bytes). */
+export const AUDIO_RULES = {
+  /** Longest track or mix we accept. */
+  maxDurationSeconds: 10 * 60,
+  /** Files bigger than this are not even decoded (memory); compression cannot save them. */
+  maxInputBytes: 200 * 1024 * 1024,
+  /** Opus target. Transparent enough for a demo mix, ~7 MB for 10 min. */
+  targetBitrate: 96_000,
+  /** Already Opus/WebM or Ogg at or below this is kept as is (fresh recordings). */
+  keepBitrate: 160_000,
+} as const;
+
 export const uploadKindSchema = z.enum(Object.keys(UPLOAD_KINDS) as [UploadKind, ...UploadKind[]]);
 
 /** Strip parameters (`audio/webm;codecs=opus` -> `audio/webm`) and lower-case. */
