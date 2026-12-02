@@ -12,7 +12,7 @@ import { Comments } from "@/features/social/components/Comments";
 import { useToast } from "@/components/ui/Toast";
 import type { Song, Track } from "@/types";
 
-// DAW uses WaveSurfer which needs browser APIs — load client-only
+// DAW uses Web Audio and canvas — load client-only
 const DAW = dynamic(() => import("@/features/daw/components/DAW").then((m) => m.DAW), {
   ssr: false,
   loading: () => (

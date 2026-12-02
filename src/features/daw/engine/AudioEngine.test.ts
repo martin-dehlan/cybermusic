@@ -461,6 +461,34 @@ describe("AudioEngine", () => {
     expect(fake.channels[0].solo).toBe(false);
   });
 
+  it("releases a source only when no clip plays it", async () => {
+    await fake.load(engine, "a", 10);
+    engine.setClips("t1", [clip()]);
+    engine.releaseSource("a");
+    expect(engine.hasSource("a")).toBe(true);
+    engine.setClips("t1", []);
+    engine.releaseSource("a");
+    expect(engine.hasSource("a")).toBe(false);
+    expect(engine.getPeaks("a")).toBeNull();
+  });
+
+  it("drops a source released while it was loading, unless requested again", async () => {
+    fake.durations.set("a", 5);
+    const p = engine.loadSource("a", "a");
+    engine.releaseSource("a");
+    fake.loads[0].resolve();
+    expect(await p).toBe(0);
+    expect(engine.hasSource("a")).toBe(false);
+
+    fake.durations.set("b", 5);
+    const q = engine.loadSource("b", "b");
+    engine.releaseSource("b");
+    engine.loadSource("b", "b");
+    fake.loads[1].resolve();
+    expect(await q).toBe(5);
+    expect(engine.hasSource("b")).toBe(true);
+  });
+
   it("dispose detaches from the shared transport", async () => {
     await fake.load(engine, "a", 10);
     engine.setClips("t1", [clip()]);

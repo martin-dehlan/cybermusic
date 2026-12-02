@@ -6,6 +6,7 @@ import {
   isValidClip,
   type Clip,
 } from "./clips";
+import { computePeaks, type Peaks } from "./peaks";
 import {
   DEFAULT_BPM,
   DEFAULT_TIME_SIGNATURE,
@@ -71,6 +72,9 @@ export class AudioEngine {
   private readonly tracks = new Map<string, EngineTrack>();
   private readonly buffers = new Map<string, ToneNS.ToneAudioBuffer>();
   private readonly loading = new Map<string, Promise<number>>();
+  private readonly peaks = new Map<string, Peaks>();
+  /** Sources released while still loading: discarded when the load finishes. */
+  private readonly released = new Set<string>();
   /** Sounding (or scheduled) sources and the track they play on. */
   private readonly active = new Map<ToneNS.ToneBufferSource, EngineTrack>();
   /** Clips already started since the last transport (re)start; guards against double starts. */
@@ -236,13 +240,16 @@ export class AudioEngine {
     const cached = this.buffers.get(sourceId);
     if (cached) return Promise.resolve(cached.duration);
     const pending = this.loading.get(sourceId);
-    if (pending) return pending;
+    if (pending) {
+      this.released.delete(sourceId); // wanted again
+      return pending;
+    }
 
     const buffer = new this.Tone.ToneAudioBuffer();
     const promise = buffer
       .load(url)
       .then(() => {
-        if (this.disposed) {
+        if (this.disposed || this.released.delete(sourceId)) {
           buffer.dispose();
           return 0;
         }
@@ -260,6 +267,38 @@ export class AudioEngine {
 
   hasSource(sourceId: string): boolean {
     return this.buffers.has(sourceId);
+  }
+
+  /**
+   * Frees a decoded source and its peaks. Ignored while any clip still plays it; a load in
+   * flight is dropped when it finishes.
+   */
+  releaseSource(sourceId: string): void {
+    for (const track of this.tracks.values()) {
+      if (track.clips.some((c) => c.sourceId === sourceId)) return;
+    }
+    this.buffers.get(sourceId)?.dispose();
+    this.buffers.delete(sourceId);
+    this.peaks.delete(sourceId);
+    if (this.loading.has(sourceId)) this.released.add(sourceId);
+  }
+
+  /** Length of a loaded source in seconds (0 if not loaded). */
+  getSourceDuration(sourceId: string): number {
+    return this.buffers.get(sourceId)?.duration ?? 0;
+  }
+
+  /** Waveform peaks of a loaded source, computed on first request and cached. */
+  getPeaks(sourceId: string): Peaks | null {
+    const cached = this.peaks.get(sourceId);
+    if (cached) return cached;
+    const buffer = this.buffers.get(sourceId);
+    if (!buffer) return null;
+    const channels: Float32Array[] = [];
+    for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
+    const peaks = computePeaks(channels, buffer.sampleRate);
+    this.peaks.set(sourceId, peaks);
+    return peaks;
   }
 
   // ---------------------------------------------------------------- tracks
@@ -473,6 +512,7 @@ export class AudioEngine {
     this.active.clear();
     this.buffers.forEach((b) => b.dispose());
     this.buffers.clear();
+    this.peaks.clear();
     this.transport.loop = false;
     this.master.dispose();
     this.listeners.clear();
