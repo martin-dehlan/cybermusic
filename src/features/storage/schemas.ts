@@ -35,8 +35,13 @@ export type UploadKind = keyof typeof UPLOAD_KINDS;
 export const AUDIO_RULES = {
   /** Longest track or mix we accept. */
   maxDurationSeconds: 10 * 60,
-  /** Files bigger than this are not even decoded (memory); compression cannot save them. */
-  maxInputBytes: 200 * 1024 * 1024,
+  /**
+   * Inputs bigger than this are refused before decoding, which would hold the whole song as
+   * float PCM in memory. 10 min of 48 kHz/24-bit stereo WAV is ~170 MB; 10 min of 320 kbps
+   * MP3 is ~24 MB.
+   */
+  maxInputBytesLossless: 180 * 1024 * 1024,
+  maxInputBytesLossy: 40 * 1024 * 1024,
   /** Opus target. Transparent enough for a demo mix, ~7 MB for 10 min. */
   targetBitrate: 96_000,
   /** Already Opus/WebM or Ogg at or below this is kept as is (fresh recordings). */

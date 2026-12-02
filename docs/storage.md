@@ -38,17 +38,20 @@ The server never sees the bytes, so audio is checked in the browser before signi
 (`src/features/storage/audio/prepare-audio.ts`, called by `uploadToIpfs` for every audio
 upload):
 
-- Type must be in the audio list, inputs above 200 MB are refused before decoding.
-- The file must decode (Web Audio `decodeAudioData` at 48 kHz) and last at most 10 min
-  (`AUDIO_RULES` in `schemas.ts`).
+- Type must be in the audio list. Inputs above 180 MB (WAV/FLAC) or 40 MB (lossy) are
+  refused before decoding.
+- Duration is read from the container headers first (Mediabunny), so a long file is
+  refused without decoding it into memory. Then the file must decode (Web Audio
+  `decodeAudioData` at 48 kHz) and last at most 10 min (`AUDIO_RULES` in `schemas.ts`).
+- More than two channels are mixed down to stereo before encoding.
 - Then it is encoded to Opus in WebM at 96 kbps with WebCodecs `AudioEncoder` and
   [Mediabunny](https://mediabunny.dev) (MPL-2.0, loaded on demand), about 0.7 MB per minute
   of stereo. A 30 s WAV of 5.3 MB came out at 374 KB in about 0.2 s in Chromium.
 - Fresh recordings that are already Opus/WebM or Ogg at no more than 160 kbps are kept
   as they are. If the encode comes out bigger than the original, the original is kept.
 - Browsers without an Opus encoder (or an encoder error) upload the original if it fits
-  the 25 MB cap. Otherwise the user gets "This browser cannot compress audio; try a
-  shorter file."
+  the 25 MB cap. Otherwise the user is told why. Rejections are `AudioRejected` errors
+  with a message for the user; the DAW shows it in its toast.
 - The 25 MB cap and the type list are enforced again by the signed URL. Duration is
   browser-only: a modified client can skip it, but not the size cap.
 
