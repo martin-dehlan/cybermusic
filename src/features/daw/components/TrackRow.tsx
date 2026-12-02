@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import type { Track } from "@/types";
 import { getTrackColor, TRACK_HEIGHT } from "./colors";
 
@@ -16,9 +16,13 @@ interface TrackRowProps {
   isUploading: boolean;
   isRecording: boolean;
   recordingTime: number;
-  bpm: number;
-  timelineDuration: number;
-  onWaveformMount: (el: HTMLDivElement | null) => void;
+  /** Grid spacing in px (beat lines, stronger bar lines). */
+  beatPx: number;
+  barPx: number;
+  contentWidth: number;
+  viewportWidth: number;
+  /** Lane content (clips) for tracks with audio. */
+  children?: ReactNode;
   onVolumeChange: (v: number) => void;
   onToggleMute: () => void;
   onToggleSolo: () => void;
@@ -33,6 +37,17 @@ interface TrackRowProps {
   onDragFileLeave: () => void;
 }
 
+/** Covers the visible part of the lane (not the whole scrolled content). */
+const STICKY_FILL = "absolute left-0 top-0 flex items-center justify-center";
+
+/**
+ * A zero-size sticky anchor at the lane's visible left edge. Children are absolutely
+ * positioned from it, so they take no space in the row and stay in view while scrolling.
+ */
+function ViewportLayer({ className = "", children }: { className?: string; children: ReactNode }) {
+  return <div className={`sticky left-0 top-0 h-0 w-0 overflow-visible ${className}`}>{children}</div>;
+}
+
 export function TrackRow({
   track,
   index,
@@ -45,9 +60,11 @@ export function TrackRow({
   isUploading,
   isRecording,
   recordingTime,
-  bpm,
-  timelineDuration,
-  onWaveformMount,
+  beatPx,
+  barPx,
+  contentWidth,
+  viewportWidth,
+  children,
   onVolumeChange,
   onToggleMute,
   onToggleSolo,
@@ -68,31 +85,50 @@ export function TrackRow({
     <div
       className="border-b border-zinc-800/20 relative group"
       style={{
+        width: contentWidth,
         height: TRACK_HEIGHT,
         background: index % 2 === 0 ? "#0a0a0c" : "#0d0d0f",
         opacity: isDimmed ? 0.3 : 1,
-      }}
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = "move";
-        onDragStart();
       }}
       onDragOver={(e) => {
         e.preventDefault();
         onDragOver();
       }}
-      onDragEnd={onDragEnd}
     >
       <div
-        className="absolute left-0 top-0 bottom-0 w-1 z-[5]"
-        style={{ backgroundColor: trackColor, opacity: 0.7 }}
+        className="absolute inset-0 opacity-[0.04] pointer-events-none"
+        style={{
+          backgroundImage: `repeating-linear-gradient(90deg, #fff 0px, #fff 1px, transparent 1px, transparent ${barPx}px)${
+            beatPx >= 10
+              ? `, repeating-linear-gradient(90deg, rgba(255,255,255,0.4) 0px, rgba(255,255,255,0.4) 1px, transparent 1px, transparent ${beatPx}px)`
+              : ""
+          }`,
+        }}
+      />
+
+      {children}
+
+      {/* Header: sticks to the left edge while the timeline scrolls. */}
+      <ViewportLayer className="z-20">
+      <div
+        className="absolute left-0 top-0 w-1"
+        style={{ height: TRACK_HEIGHT, backgroundColor: trackColor, opacity: 0.7 }}
       />
 
       <div
-        className="absolute left-2 top-0 bottom-0 z-20 flex flex-col justify-between py-2 pointer-events-none"
-        style={{ width: 140 }}
+        className="absolute left-2 top-0 flex flex-col justify-between py-2 pointer-events-none"
+        style={{ width: 140, height: TRACK_HEIGHT }}
       >
-        <div className="flex items-center gap-2 pointer-events-auto">
+        <div
+          className="flex items-center gap-2 pointer-events-auto cursor-grab rounded bg-black/50 px-1.5 py-0.5 w-fit"
+          draggable
+          title="Drag to reorder"
+          onDragStart={(e) => {
+            e.dataTransfer.effectAllowed = "move";
+            onDragStart();
+          }}
+          onDragEnd={onDragEnd}
+        >
           <span className="text-sm font-semibold truncate" style={{ color: trackColor }}>
             {track.instrument}
           </span>
@@ -174,28 +210,21 @@ export function TrackRow({
           )}
         </div>
       </div>
+      </ViewportLayer>
 
       {isDimmed && muted && (
-        <div className="absolute inset-0 z-[15] flex items-center justify-center pointer-events-none">
-          <span className="text-xs uppercase tracking-wider text-zinc-500 font-medium bg-black/60 px-3 py-1 rounded">
-            Muted
-          </span>
-        </div>
+        <ViewportLayer className="z-[15] pointer-events-none">
+          <div className={STICKY_FILL} style={{ width: viewportWidth, height: TRACK_HEIGHT }}>
+            <span className="text-xs uppercase tracking-wider text-zinc-500 font-medium bg-black/60 px-3 py-1 rounded">
+              Muted
+            </span>
+          </div>
+        </ViewportLayer>
       )}
 
-      <div
-        className="absolute inset-0 opacity-[0.03]"
-        style={{
-          backgroundImage: `repeating-linear-gradient(90deg, #fff 0px, #fff 1px, transparent 1px, transparent ${
-            100 / Math.max(1, timelineDuration / (60 / bpm))
-          }%)`,
-        }}
-      />
-
-      {track.ipfsUrl ? (
-        <div ref={onWaveformMount} className="w-full h-full" />
-      ) : isRecording ? (
-        <div className="absolute inset-0 flex items-center justify-center bg-red-500/5">
+      <ViewportLayer className="z-10">
+      {track.ipfsUrl ? null : isRecording ? (
+        <div className={`${STICKY_FILL} bg-red-500/5`} style={{ width: viewportWidth, height: TRACK_HEIGHT }}>
           <div className="flex items-center gap-3">
             <div className="w-3 h-3 rounded-full bg-red-500 animate-pulse" />
             <span className="text-sm text-red-400 font-medium font-mono">
@@ -205,7 +234,7 @@ export function TrackRow({
           </div>
         </div>
       ) : isUploading ? (
-        <div className="absolute inset-0 flex items-center justify-center bg-blue-500/5">
+        <div className={`${STICKY_FILL} bg-blue-500/5`} style={{ width: viewportWidth, height: TRACK_HEIGHT }}>
           <div className="flex items-center gap-2">
             <svg
               className="w-5 h-5 animate-spin text-blue-400"
@@ -227,9 +256,8 @@ export function TrackRow({
         </div>
       ) : (
         <div
-          className={`absolute inset-0 flex items-center justify-center transition-colors ${
-            isDragOver ? "bg-emerald-500/10" : ""
-          }`}
+          className={`${STICKY_FILL} transition-colors ${isDragOver ? "bg-emerald-500/10" : ""}`}
+          style={{ width: viewportWidth, height: TRACK_HEIGHT }}
           onDragOver={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -248,6 +276,7 @@ export function TrackRow({
           </span>
         </div>
       )}
+      </ViewportLayer>
     </div>
   );
 }

@@ -26,6 +26,7 @@ src/
     auth/              useAuth, useSiweSignIn (client side of sign-in)
     songs/             songs and tracks: list, dialogs, API client, filters
     daw/               the editor: transport, timeline, mixer, effects, recording, export
+      engine/          framework-free AudioEngine on Tone.js (transport, tempo, clips); React via hooks/useAudioEngine
     slot-machine/      instrument picker and matching
     social/            comments, notifications
     storage/           uploads (IPFS)
