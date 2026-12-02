@@ -9,6 +9,9 @@ compatibility_flags = ["nodejs_compat"]
 binding = "DB"
 database_name = "cybermusic"
 database_id = ""
+# `npx wrangler d1 migrations apply cybermusic --remote` applies these in name order and
+# records them in d1_migrations (the local runner, src/lib/migrate-sqlite.ts, uses the same table).
+migrations_dir = "db/migrations"
 
 # KV namespace for distributed rate-limiting. Fill id after running:
 #   npx wrangler kv namespace create RATE_LIMIT_KV

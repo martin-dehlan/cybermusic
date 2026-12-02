@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { signOut } from "next-auth/react";
-import { useAuth } from "@/hooks/useAuth";
-import { NotificationBell } from "./NotificationBell";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { NotificationBell } from "@/features/social/components/NotificationBell";
 
 export function Navbar() {
   const { isLoggedIn, userName, userId, session } = useAuth();

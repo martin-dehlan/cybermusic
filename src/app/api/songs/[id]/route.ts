@@ -3,7 +3,7 @@ import { requireUserId } from "@/lib/api-auth";
 import { getDb, toCamel, toCamelAll } from "@/lib/db";
 import { withErrors, BadRequest, Forbidden, NotFound } from "@/lib/api-error";
 import { parseJson } from "@/lib/api-validate";
-import { patchSongSchema } from "@/lib/schemas";
+import { patchSongSchema } from "@/features/songs/schemas";
 
 type Ctx = { params: Promise<{ id: string }> };
 

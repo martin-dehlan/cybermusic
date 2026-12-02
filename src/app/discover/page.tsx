@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAuth } from "@/hooks/useAuth";
-import { useApi } from "@/hooks/useApi";
-import { SongList } from "@/components/Song/SongList";
-import { ChooseInstrument } from "@/components/SlotMachine/ChooseInstrument";
-import { SlotMachine } from "@/components/SlotMachine/SlotMachine";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { useApi } from "@/features/songs/hooks/useApi";
+import { SongList } from "@/features/songs/components/SongList";
+import { ChooseInstrument } from "@/features/slot-machine/components/ChooseInstrument";
+import { SlotMachine } from "@/features/slot-machine/components/SlotMachine";
 import { SongGridSkeleton } from "@/components/ui/Skeleton";
 import { INSTRUMENTS, GENRES } from "@/types";
-import { filterSongs } from "@/lib/song-filter";
+import { filterSongs } from "@/features/songs/song-filter";
 import type { Song, Instrument } from "@/types";
 
 export default function Discover() {

@@ -1,0 +1,31 @@
+# Conventions for parallel work
+
+Milestones M1–M8 run as parallel lanes (one worktree and session per lane). These rules
+keep the lanes from colliding.
+
+## Where code goes
+- New feature code goes in `src/features/<feature>/`. Route files in `src/app/` stay thin.
+- `src/lib/` is the shared contract: `Db`, `requireUserId`, `api-error`, `api-validate`,
+  `rate-limit`, `schemas.ts` primitives. Lanes may **add** to it; changing an existing
+  signature needs its own PR that every lane rebases on.
+- Schemas live with their feature (`features/<x>/schemas.ts`); shared primitives
+  (`ipfsUrl`, `instrumentSchema`) in `lib/schemas.ts`.
+
+## Database
+- One migration file per change: `db/migrations/<YYYYMMDDHHMM>_<name>.sql` (UTC time of
+  writing). Timestamps instead of numbers, so two lanes never pick the same number.
+- Never edit a migration that is on `main`; add a new one. Runbook: `docs/migrations.md`.
+
+## Identity and security
+- Identity only from `requireUserId()` / `getUserId()`. Never accept a user id from the client.
+- Every mutating route: rate limit, parse with the feature schema, `requireUserId()`, check
+  ownership, write.
+- Wallet proofs go through `verifySiweProof` with the right purpose (`sign-in`, `link-wallet`).
+- Secrets only in env (`.env.local`, Worker secrets), never in git. `npm run hooks:install`
+  once per clone runs gitleaks before every commit.
+
+## Every PR
+- Branch per concept (`feat/`, `fix/`, `chore/`, `docs/`, `refactor/`), Conventional Commits.
+- `npm run ci` green; `npm run test:e2e` when routes, auth or pages changed.
+- pr-reviewer before opening; `Closes #n` in the body.
+- GitHub CI does not start jobs on this repo; local CI is the gate.

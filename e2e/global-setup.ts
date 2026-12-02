@@ -1,4 +1,5 @@
 import Database from "better-sqlite3";
+import { migrateSqlite } from "../src/lib/migrate-sqlite";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -20,10 +21,7 @@ export default async function globalSetup() {
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
 
-  const migrationsDir = path.join(process.cwd(), "db", "migrations");
-  for (const file of fs.readdirSync(migrationsDir).sort()) {
-    db.exec(fs.readFileSync(path.join(migrationsDir, file), "utf-8"));
-  }
+  migrateSqlite(db);
 
   db.prepare(
     "INSERT INTO users (id, name, auth_provider) VALUES (?, ?, 'email')"

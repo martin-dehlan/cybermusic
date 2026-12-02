@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { withErrors, Conflict, Unauthorized } from "@/lib/api-error";
 import { parseJson } from "@/lib/api-validate";
-import { connectWalletSchema } from "@/lib/schemas";
+import { connectWalletSchema } from "@/lib/auth/schemas";
 import { requireUserId } from "@/lib/api-auth";
 import { rateLimit } from "@/lib/rate-limit";
-import { expectedSiweSite, isUniqueViolation, verifySiweProof } from "@/lib/siwe";
+import { expectedSiweSite, isUniqueViolation, verifySiweProof } from "@/lib/auth/siwe";
 
 const LINKED_ELSEWHERE = "Wallet already linked to another account";
 

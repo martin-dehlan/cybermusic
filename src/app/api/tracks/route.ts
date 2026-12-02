@@ -3,7 +3,7 @@ import { requireUserId } from "@/lib/api-auth";
 import { getDb, toCamel, toCamelAll } from "@/lib/db";
 import { withErrors } from "@/lib/api-error";
 import { parseJson, parseQuery } from "@/lib/api-validate";
-import { createTrackSchema, tracksQuerySchema } from "@/lib/schemas";
+import { createTrackSchema, tracksQuerySchema } from "@/features/songs/schemas";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const GET = withErrors(async (req) => {

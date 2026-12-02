@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUserId } from "@/lib/api-auth";
 import { getDb, toCamel } from "@/lib/db";
-import { createNotification } from "@/lib/notifications";
+import { createNotification } from "@/features/social/notifications";
 import { withErrors, Conflict, NotFound } from "@/lib/api-error";
 import { rateLimit } from "@/lib/rate-limit";
 

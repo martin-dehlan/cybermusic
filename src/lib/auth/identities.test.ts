@@ -1,0 +1,49 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import type { Db } from "@/lib/db";
+import { memoryDb } from "@/lib/testing/memory-db";
+import { resolveOAuthUser, resolveWalletUser } from "./identities";
+
+describe("resolveOAuthUser", () => {
+  let db: Db;
+  beforeEach(() => {
+    db = memoryDb();
+  });
+
+  it("creates one user per provider account and returns the same id on every login", async () => {
+    const first = await resolveOAuthUser(db, "github", "12345", "Ada");
+    const again = await resolveOAuthUser(db, "github", "12345", "Ada");
+    expect(again).toBe(first);
+    expect(await db.first("SELECT id, name, auth_provider FROM users WHERE id = ?", first)).toEqual({
+      id: first,
+      name: "Ada",
+      auth_provider: "github",
+    });
+  });
+
+  it("gives the user a real row, so writes with foreign keys work", async () => {
+    const id = await resolveOAuthUser(db, "github", "777", null);
+    await expect(
+      db.run("INSERT INTO songs (name, duration, bpm, image, creator_id) VALUES ('s', 60, 120, 'i', ?)", id)
+    ).resolves.toMatchObject({ changes: 1 });
+  });
+
+  it("keeps providers apart: the same account id on another provider is another user", async () => {
+    const gh = await resolveOAuthUser(db, "github", "42", "A");
+    const google = await resolveOAuthUser(db, "google", "42", "A");
+    expect(google).not.toBe(gh);
+  });
+
+  it("survives two first logins at once", async () => {
+    const ids = await Promise.all([1, 2, 3].map(() => resolveOAuthUser(db, "github", "race", "R")));
+    expect(new Set(ids).size).toBe(1);
+  });
+});
+
+describe("resolveWalletUser", () => {
+  it("creates the wallet user once", async () => {
+    const db = memoryDb();
+    const a = await resolveWalletUser(db, "0xabc");
+    const b = await resolveWalletUser(db, "0xabc");
+    expect(b.id).toBe(a.id);
+  });
+});

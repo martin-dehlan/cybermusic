@@ -2,10 +2,10 @@
 
 import { signIn } from "next-auth/react";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
-import { useAuth } from "@/hooks/useAuth";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { useSiweSignIn } from "@/hooks/useSiweSignIn";
+import { useSiweSignIn } from "@/features/auth/hooks/useSiweSignIn";
 
 export default function LoginPage() {
   const { isLoggedIn, isLoading, hasWallet } = useAuth();

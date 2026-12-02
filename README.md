@@ -60,29 +60,23 @@ DEPLOYER_PRIVATE_KEY=0x... npx hardhat run scripts/deploy.ts --network base-sepo
 
 ```
 src/
-  app/              — Next.js App Router pages
-    api/            — API route handlers (songs, tracks, auth, IPFS)
-  components/       — React components
-    Song/           — SongList, TrackList, NewSong, AddTrack, CreateNFT
-    SlotMachine/    — ChooseInstrument, SlotMachine (Rive animation)
-  hooks/            — Custom hooks (useApi, useContract, usePlayer, etc.)
-  types/            — TypeScript types
-  config/           — wagmi config, contract ABI
+  app/              — routes only (pages, layouts, thin API route handlers)
+  features/         — one folder per feature: auth, songs, daw, slot-machine, social, storage, web3
+  lib/              — shared platform: Db, auth (Auth.js, SIWE), API helpers, rate limit
+  components/       — app shell and shared UI primitives
+  types/            — shared domain types
 
-contracts/          — Hardhat project
-  contracts/        — CyberMusic.sol (ERC-1155)
-  test/             — Contract tests (8 tests)
-  scripts/          — Deploy script
-
-db/
-  migrations/       — D1/SQLite schema
+contracts/          — Hardhat project (CyberMusic.sol, ERC-1155, tests, deploy script)
+db/migrations/      — <YYYYMMDDHHMM>_<name>.sql, applied in name order
+e2e/                — Playwright specs
+docs/               — architecture, conventions, free-tier budget, migrations runbook
 ```
 
 ## Database
 
 Async `Db` interface in `src/lib/db.ts` with two adapters:
 
-- **Local dev / tests** → `better-sqlite3` at `db/cybermusic.sqlite` (migrations auto-run on first access)
+- **Local dev / tests** → `better-sqlite3` at `db/cybermusic.sqlite` (pending migrations run on first access, see `docs/migrations.md`)
 - **Cloudflare Pages** → D1 binding `DB` (wired via `wrangler.toml`)
 
 Runtime picks D1 if `getRequestContext().env.DB` is available, else falls back to sqlite.
@@ -94,10 +88,8 @@ Runtime picks D1 if `getRequestContext().env.DB` is available, else falls back t
 npx wrangler d1 create cybermusic
 # Copy the returned database_id into wrangler.toml
 
-# Apply each migration (once per environment)
-for f in db/migrations/*.sql; do
-  npx wrangler d1 execute cybermusic --remote --file="$f"
-done
+# Apply pending migrations (tracked in d1_migrations)
+npx wrangler d1 migrations apply cybermusic --remote
 ```
 
 ## Testing
