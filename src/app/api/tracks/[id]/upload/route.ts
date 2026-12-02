@@ -7,6 +7,8 @@ import { parseJson } from "@/lib/api-validate";
 import { uploadTrackSchema } from "@/features/songs/schemas";
 import { rateLimit } from "@/lib/rate-limit";
 import { ownsUpload } from "@/features/storage/server/quota";
+import { getPinataOrNull } from "@/features/storage/server/pinata";
+import { cidsOf, releaseCids } from "@/features/storage/server/unpin";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -17,7 +19,7 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
   const { ipfsUrl } = await parseJson(req, uploadTrackSchema);
 
   const db = await getDb();
-  const track = await db.first<{ creator_id: string; editor_id: string | null }>(
+  const track = await db.first<{ creator_id: string; editor_id: string | null; ipfs_url: string | null }>(
     "SELECT * FROM tracks WHERE id = ?",
     id
   );
@@ -35,6 +37,9 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
     ipfsUrl,
     id
   );
+  // A replaced take is unpinned (#26), unless a fork or another track still uses it.
+  if (track.ipfs_url && track.ipfs_url !== ipfsUrl)
+    await releaseCids(db, getPinataOrNull(new URL(req.url).origin), cidsOf([track.ipfs_url]));
 
   const trackFull = await db.first<{ song_id: number; instrument: string }>(
     "SELECT song_id, instrument FROM tracks WHERE id = ?",

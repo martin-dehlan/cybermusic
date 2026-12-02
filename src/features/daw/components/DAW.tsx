@@ -14,6 +14,7 @@ import { TimelineRuler } from "./TimelineRuler";
 import { TrackRow } from "./TrackRow";
 import { getTrackColor, TRACK_HEIGHT } from "./colors";
 import type { Track } from "@/types";
+import { IPFS_DELETE_NOTE } from "@/features/storage/schemas";
 
 interface TrackState {
   track: Track;
@@ -443,7 +444,7 @@ export function DAW({
 
   const handleDelete = useCallback(
     async (trackId: number) => {
-      if (!confirm("Delete this track?")) return;
+      if (!confirm(`Delete this track?\n\n${IPFS_DELETE_NOTE}`)) return;
       try {
         const ws = wavesurferRefs.current.get(trackId);
         ws?.destroy();

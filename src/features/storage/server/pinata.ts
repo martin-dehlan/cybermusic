@@ -29,6 +29,8 @@ export interface PinataClient {
   signUpload(opts: SignUploadOptions): Promise<{ url: string; fields: Record<string, string> }>;
   /** Look a file up by its Pinata id; null when it does not exist. */
   getFile(fileId: string): Promise<PinataFile | null>;
+  /** Unpin a file by its Pinata id. A file that is already gone counts as done. */
+  deleteFile(fileId: string): Promise<void>;
   /** Public gateway URL for a CID. */
   gatewayUrl(cid: string): string;
 }
@@ -76,8 +78,23 @@ export function livePinata(jwt: string, gateway = DEFAULT_GATEWAY, fetchImpl: ty
       const body = (await res.json()) as { data?: PinataFile | null };
       return body.data ?? null;
     },
+    async deleteFile(fileId) {
+      const res = await fetchImpl(`${FILES_URL}/${encodeURIComponent(fileId)}`, { method: "DELETE", headers: auth });
+      if (res.ok || res.status === 404) return;
+      console.error("[storage] Pinata delete failed:", res.status);
+      throw new HttpError(502, "Upload service unavailable");
+    },
     gatewayUrl: (cid) => `${gateway.replace(/\/+$/, "")}/ipfs/${cid}`,
   };
+}
+
+/** getPinata() for clean-up paths: null instead of throwing when storage is not configured. */
+export function getPinataOrNull(origin: string): PinataClient | null {
+  try {
+    return getPinata(origin);
+  } catch {
+    return null;
+  }
 }
 
 /**
