@@ -96,3 +96,12 @@ export interface UploadResult {
   url: string;
   size: number;
 }
+
+/** A user's storage, as GET /api/uploads/usage returns it. */
+export interface StorageUsage {
+  /** Bytes in completed uploads. */
+  usedBytes: number;
+  /** Bytes held by uploads that were signed but not finished yet. */
+  reservedBytes: number;
+  quotaBytes: number;
+}

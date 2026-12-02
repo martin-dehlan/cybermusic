@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { SongList } from "@/features/songs/components/SongList";
+import { StorageMeter } from "@/features/storage/components/StorageMeter";
 import type { Song } from "@/types";
 
 interface UserProfile {
@@ -62,7 +63,7 @@ export default function ProfilePage() {
   return (
     <div className="max-w-4xl mx-auto px-4 py-8">
       {/* Profile Header */}
-      <div className="flex items-center gap-4 mb-8">
+      <div className="flex flex-wrap items-center gap-4 mb-8">
         <div className="w-16 h-16 rounded-full bg-gradient-to-br from-emerald-500 to-blue-600 flex items-center justify-center text-2xl font-bold">
           {displayName.charAt(0).toUpperCase()}
         </div>
@@ -80,6 +81,11 @@ export default function ProfilePage() {
             Joined {new Date(profile.createdAt * 1000).toLocaleDateString()}
           </p>
         </div>
+        {isOwnProfile && (
+          <div className="sm:ml-auto">
+            <StorageMeter />
+          </div>
+        )}
       </div>
 
       {/* Tabs */}
