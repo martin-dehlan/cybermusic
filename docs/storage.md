@@ -139,11 +139,12 @@ mixer and the exports:
   - `<audio>` elements move on when the media fails to load or has no metadata after
     15 s. They resume only if they were playing, and a callback fires when every
     gateway has failed (the mixdown then fails instead of hanging).
-  - WaveSurfer (DAW) moves on when a load fails. It emits "error" twice for one failure,
-    so only the first event starts the fallback.
+  - The DAW engine (`AudioEngine.loadSource`, Tone.js) loads through
+    `loadWithFallback`: the next gateway is tried when `ToneAudioBuffer.load` rejects
+    (Tone rejects on a non-2xx answer).
   - A real Chromium check (scratch harness, not in CI), with the primary and ipfs.io
-    returning 503, loaded from dweb.link for a playing `<audio>`, a paused one (which
-    stayed paused) and WaveSurfer.
+    returning 503, loaded from dweb.link for a playing `<audio>` and for a paused one
+    (which stayed paused).
   - Mock URLs (`/api/storage/mock/ipfs/…`) are never rewritten.
 - **Caching:** no proxy and no service worker, because files never pass through the
   Worker. On 2026-12-02, `gateway.pinata.cloud` answered with `Access-Control-Allow-Origin: *`,

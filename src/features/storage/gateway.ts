@@ -125,35 +125,14 @@ export function attachGatewayFallback(
   };
 }
 
-/** The part of a WaveSurfer instance the fallback needs. */
-export interface LoadsUrls {
-  on(event: "error" | "destroy", cb: () => void): unknown;
-  load(url: string): Promise<unknown>;
-}
-
 /**
- * WaveSurfer: when the first gateway fails, try the next ones in turn. WaveSurfer 7 can
- * emit "error" more than once for one failed load, so only the first event starts the
- * fallback; after that each failure is seen through the rejected load() promise.
+ * Run `load` against each gateway in turn until one succeeds (DAW engine:
+ * ToneAudioBuffer.load). The first attempt starts synchronously, the next only after the
+ * previous one rejected. Rejects with the last error when every gateway fails.
  */
-export function attachWaveSurferFallback(ws: LoadsUrls, url: string): void {
+export function loadWithFallback<T>(url: string, load: (url: string) => Promise<T>): Promise<T> {
   const urls = playbackUrls(url);
-  let started = false;
-  let destroyed = false;
-  ws.on("destroy", () => (destroyed = true)); // DAW re-render or unmount: stop trying
-  ws.on("error", () => {
-    if (started || urls.length < 2) return;
-    started = true;
-    void (async () => {
-      for (const next of urls.slice(1)) {
-        if (destroyed) return;
-        try {
-          await ws.load(next);
-          return;
-        } catch {
-          // next gateway
-        }
-      }
-    })();
-  });
+  const attempt = (i: number): Promise<T> =>
+    load(urls[i]).catch((err: unknown) => (i + 1 < urls.length ? attempt(i + 1) : Promise.reject(err)));
+  return attempt(0);
 }

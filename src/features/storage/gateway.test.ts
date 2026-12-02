@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   attachGatewayFallback,
-  attachWaveSurferFallback,
   cidFromUrl,
   fetchIpfs,
+  loadWithFallback,
   playbackGateways,
   playbackUrl,
   playbackUrls,
@@ -185,43 +185,30 @@ describe("attachGatewayFallback", () => {
   });
 });
 
-describe("attachWaveSurferFallback", () => {
-  it("tries each fallback once, even when WaveSurfer emits error twice per failure", async () => {
-    const handlers: (() => void)[] = [];
-    const loads: string[] = [];
-    const emit = () => handlers.forEach((h) => h());
-    const ws = {
-      on: (e: "error" | "destroy", cb: () => void) => (e === "error" ? handlers.push(cb) : 0),
-      load: async (u: string) => {
-        loads.push(u);
-        if (u.includes("ipfs.io")) {
-          emit(); // load() emits on failure...
-          throw new Error("ipfs.io down"); // ...and rethrows
-        }
-      },
-    };
-    attachWaveSurferFallback(ws, "ipfs://bafyW");
-    emit();
-    emit(); // the constructor's catch emits the first failure again
-    await new Promise((r) => setTimeout(r, 0));
-    expect(loads).toEqual(["https://ipfs.io/ipfs/bafyW", "https://dweb.link/ipfs/bafyW"]);
+describe("loadWithFallback", () => {
+  it("starts on the primary synchronously and walks the fallbacks on rejection", async () => {
+    const tried: string[] = [];
+    const p = loadWithFallback("ipfs://bafyL", async (u) => {
+      tried.push(u);
+      if (!u.includes("dweb.link")) throw new Error("down");
+      return 42;
+    });
+    expect(tried).toEqual(["https://gateway.pinata.cloud/ipfs/bafyL"]); // synchronous first try
+    expect(await p).toBe(42);
+    expect(tried).toEqual([
+      "https://gateway.pinata.cloud/ipfs/bafyL",
+      "https://ipfs.io/ipfs/bafyL",
+      "https://dweb.link/ipfs/bafyL",
+    ]);
   });
 
-  it("stops trying once the waveform is destroyed", async () => {
-    const on: Record<string, () => void> = {};
-    const loads: string[] = [];
-    const ws = {
-      on: (e: "error" | "destroy", cb: () => void) => (on[e] = cb),
-      load: async (u: string) => {
-        loads.push(u);
-        on.destroy(); // DAW re-rendered while the first fallback was loading
-        throw new Error("aborted");
-      },
-    };
-    attachWaveSurferFallback(ws, "ipfs://bafyD");
-    on.error();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(loads).toEqual(["https://ipfs.io/ipfs/bafyD"]);
+  it("rejects with the last error, and leaves non-IPFS URLs alone", async () => {
+    await expect(loadWithFallback("ipfs://bafyN", async () => Promise.reject(new Error("all down")))).rejects.toThrow(
+      "all down"
+    );
+    const seen: string[] = [];
+    await loadWithFallback("blob:local-1", async (u) => seen.push(u));
+    expect(seen).toEqual(["blob:local-1"]);
   });
 });
 
