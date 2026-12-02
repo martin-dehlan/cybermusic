@@ -97,9 +97,12 @@ export function attachGatewayFallback(
     timer = setTimeout(advance, stallMs);
   };
   const loaded = () => clearTimeout(timer);
+  let done = false;
   function advance() {
     clearTimeout(timer);
+    if (done) return;
     if (i + 1 >= urls.length) {
+      done = true; // the stall timer and a late "error" must not report twice
       onExhausted?.();
       return;
     }
@@ -115,6 +118,7 @@ export function attachGatewayFallback(
   audio.src = urls[0];
   arm();
   return () => {
+    done = true;
     clearTimeout(timer);
     audio.removeEventListener("error", advance);
     audio.removeEventListener("loadedmetadata", loaded);
@@ -123,7 +127,7 @@ export function attachGatewayFallback(
 
 /** The part of a WaveSurfer instance the fallback needs. */
 export interface LoadsUrls {
-  on(event: "error", cb: (err: Error) => void): unknown;
+  on(event: "error" | "destroy", cb: () => void): unknown;
   load(url: string): Promise<unknown>;
 }
 
@@ -135,11 +139,14 @@ export interface LoadsUrls {
 export function attachWaveSurferFallback(ws: LoadsUrls, url: string): void {
   const urls = playbackUrls(url);
   let started = false;
+  let destroyed = false;
+  ws.on("destroy", () => (destroyed = true)); // DAW re-render or unmount: stop trying
   ws.on("error", () => {
     if (started || urls.length < 2) return;
     started = true;
     void (async () => {
       for (const next of urls.slice(1)) {
+        if (destroyed) return;
         try {
           await ws.load(next);
           return;

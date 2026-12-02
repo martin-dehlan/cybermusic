@@ -20,6 +20,20 @@ export function SongList({ songs, onDelete }: SongListProps) {
   const { toast } = useToast();
   const [playingSongId, setPlayingSongId] = useState<number | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const detachRef = useRef<(() => void) | null>(null);
+
+  /** Stop the current preview, its gateway fallback and its download. */
+  const stopPreview = () => {
+    detachRef.current?.();
+    detachRef.current = null;
+    const audio = audioRef.current;
+    audioRef.current = null;
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    }
+  };
 
   const togglePreview = (e: React.MouseEvent, song: SongWithTracks) => {
     e.preventDefault();
@@ -32,18 +46,20 @@ export function SongList({ songs, onDelete }: SongListProps) {
     if (!previewUrl) return;
 
     if (playingSongId === song.id) {
-      audioRef.current?.pause();
-      audioRef.current = null;
+      stopPreview();
       setPlayingSongId(null);
       return;
     }
 
-    audioRef.current?.pause();
+    stopPreview();
     const audio = new Audio();
-    attachGatewayFallback(audio, previewUrl, { onExhausted: () => setPlayingSongId(null) });
+    const stopIfCurrent = () => {
+      if (audioRef.current === audio) setPlayingSongId(null);
+    };
+    detachRef.current = attachGatewayFallback(audio, previewUrl, { onExhausted: stopIfCurrent });
     audio.volume = 0.7;
     void audio.play().catch(() => {}); // a failing gateway is retried by the fallback
-    audio.onended = () => setPlayingSongId(null);
+    audio.onended = stopIfCurrent;
     audioRef.current = audio;
     setPlayingSongId(song.id);
   };

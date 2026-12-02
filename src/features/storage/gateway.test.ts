@@ -134,6 +134,31 @@ describe("attachGatewayFallback", () => {
     off();
   });
 
+  it("reports exhaustion once, and nothing after cleanup", () => {
+    vi.useFakeTimers();
+    try {
+      const audio = fake();
+      const onExhausted = vi.fn();
+      const off = attachGatewayFallback(el(audio), "ipfs://bafyE", { onExhausted, stallMs: 100 });
+      vi.advanceTimersByTime(250); // stall, stall -> last gateway
+      vi.advanceTimersByTime(100); // last gateway stalls: exhausted
+      audio.dispatchEvent(new Event("error")); // a late error on the last gateway
+      expect(onExhausted).toHaveBeenCalledTimes(1);
+
+      const other = fake();
+      const cb = vi.fn();
+      const detach = attachGatewayFallback(el(other), "ipfs://bafyF", { onExhausted: cb, stallMs: 100 });
+      detach();
+      vi.advanceTimersByTime(1000);
+      other.dispatchEvent(new Event("error"));
+      expect(other.src).toBe("https://gateway.pinata.cloud/ipfs/bafyF");
+      expect(cb).not.toHaveBeenCalled();
+      off();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not start a preview the user paused while the gateway was failing", () => {
     const audio = fake();
     attachGatewayFallback(el(audio), "ipfs://bafyP");
@@ -162,11 +187,11 @@ describe("attachGatewayFallback", () => {
 
 describe("attachWaveSurferFallback", () => {
   it("tries each fallback once, even when WaveSurfer emits error twice per failure", async () => {
-    const handlers: ((e: Error) => void)[] = [];
+    const handlers: (() => void)[] = [];
     const loads: string[] = [];
-    const emit = () => handlers.forEach((h) => h(new Error("load failed")));
+    const emit = () => handlers.forEach((h) => h());
     const ws = {
-      on: (_e: "error", cb: (e: Error) => void) => handlers.push(cb),
+      on: (e: "error" | "destroy", cb: () => void) => (e === "error" ? handlers.push(cb) : 0),
       load: async (u: string) => {
         loads.push(u);
         if (u.includes("ipfs.io")) {
@@ -180,6 +205,23 @@ describe("attachWaveSurferFallback", () => {
     emit(); // the constructor's catch emits the first failure again
     await new Promise((r) => setTimeout(r, 0));
     expect(loads).toEqual(["https://ipfs.io/ipfs/bafyW", "https://dweb.link/ipfs/bafyW"]);
+  });
+
+  it("stops trying once the waveform is destroyed", async () => {
+    const on: Record<string, () => void> = {};
+    const loads: string[] = [];
+    const ws = {
+      on: (e: "error" | "destroy", cb: () => void) => (on[e] = cb),
+      load: async (u: string) => {
+        loads.push(u);
+        on.destroy(); // DAW re-rendered while the first fallback was loading
+        throw new Error("aborted");
+      },
+    };
+    attachWaveSurferFallback(ws, "ipfs://bafyD");
+    on.error();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(loads).toEqual(["https://ipfs.io/ipfs/bafyD"]);
   });
 });
 
