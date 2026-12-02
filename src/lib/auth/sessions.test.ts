@@ -1,0 +1,83 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { memoryDb } from "@/lib/testing/memory-db";
+import type { Db } from "@/lib/db";
+import {
+  SESSION_MAX_AGE_S,
+  SESSION_REFRESH_S,
+  createSession,
+  pruneExpiredSessions,
+  revokeSession,
+  revokeUserSessions,
+  touchSession,
+} from "./sessions";
+
+let db: Db;
+const expiresOf = async (sid: string) =>
+  (await db.first<{ expires_at: number }>("SELECT expires_at FROM auth_sessions WHERE id = ?", sid))?.expires_at;
+
+beforeEach(async () => {
+  db = memoryDb();
+  await db.run("INSERT INTO users (id, auth_provider) VALUES ('u1', 'siwe'), ('u2', 'siwe')");
+});
+afterEach(() => vi.useRealTimers());
+
+describe("auth session registry", () => {
+  it("a new session is live for its user only", async () => {
+    const sid = await createSession(db, "u1");
+    expect(sid).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await touchSession(db, sid, "u1")).toBe(true);
+    expect(await touchSession(db, sid, "u2")).toBe(false);
+    expect(await touchSession(db, "unknown", "u1")).toBe(false);
+  });
+
+  it("session ids are unique", async () => {
+    const ids = new Set(await Promise.all(Array.from({ length: 20 }, () => createSession(db, "u1"))));
+    expect(ids.size).toBe(20);
+  });
+
+  it("revokeSession ends exactly that session", async () => {
+    const a = await createSession(db, "u1");
+    const b = await createSession(db, "u1");
+    await revokeSession(db, a);
+    expect(await touchSession(db, a, "u1")).toBe(false);
+    expect(await touchSession(db, b, "u1")).toBe(true);
+  });
+
+  it("revokeUserSessions ends all sessions of one user", async () => {
+    const a = await createSession(db, "u1");
+    const b = await createSession(db, "u1");
+    const other = await createSession(db, "u2");
+    expect(await revokeUserSessions(db, "u1")).toBe(2);
+    expect(await touchSession(db, a, "u1")).toBe(false);
+    expect(await touchSession(db, b, "u1")).toBe(false);
+    expect(await touchSession(db, other, "u2")).toBe(true);
+  });
+
+  it("deleting the user deletes its sessions", async () => {
+    const sid = await createSession(db, "u2");
+    await db.run("DELETE FROM users WHERE id = 'u2'");
+    expect(await touchSession(db, sid, "u2")).toBe(false);
+  });
+
+  it("an expired session is dead and pruned", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-01T00:00:00Z") });
+    const sid = await createSession(db, "u1");
+    vi.setSystemTime(new Date(Date.now() + (SESSION_MAX_AGE_S + 1) * 1000));
+    expect(await touchSession(db, sid, "u1")).toBe(false);
+    expect(await pruneExpiredSessions(db)).toBe(1);
+  });
+
+  it("slides the expiry at most once per refresh interval", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-01T00:00:00Z") });
+    const sid = await createSession(db, "u1");
+    const first = await expiresOf(sid);
+
+    vi.setSystemTime(new Date(Date.now() + (SESSION_REFRESH_S - 60) * 1000));
+    await touchSession(db, sid, "u1");
+    expect(await expiresOf(sid)).toBe(first);
+
+    vi.setSystemTime(new Date(Date.now() + 120 * 1000));
+    await touchSession(db, sid, "u1");
+    expect(await expiresOf(sid)).toBe(first! + SESSION_REFRESH_S + 60);
+  });
+});

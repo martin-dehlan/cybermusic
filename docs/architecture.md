@@ -10,7 +10,7 @@ Cybermusic v2: a free DAW-style tool for making songs together, with publishing 
 | App | Next.js 16 (App Router), React 19, TypeScript, Tailwind 4 |
 | Hosting | Cloudflare Workers Free on `*.workers.dev` via the OpenNext adapter (`@opennextjs/cloudflare`, #2). Preview Worker `cybermusic-preview` |
 | Data | Cloudflare D1 in production, SQLite (better-sqlite3) locally and in tests |
-| Auth | Auth.js v5, JWT sessions. Today: wallet (SIWE) and GitHub. Planned: Google (#10), email one-time code (#61) |
+| Auth | Auth.js v5 (`next-auth` pinned exactly), JWT sessions backed by a D1 session registry. Today: wallet (SIWE) and GitHub. Planned: Google (#10), email one-time code (#61) |
 | Audio files | IPFS via Pinata Free, uploaded straight from the browser with signed URLs (`docs/storage.md`) |
 | Web3 | ERC-1155 contract on Base Sepolia (`contracts/`, Hardhat), minting only |
 
@@ -44,7 +44,7 @@ src/
   types/               shared domain types and constants (INSTRUMENTS)
 db/migrations/         <YYYYMMDDHHMM>_<name>.sql, applied in name order
 contracts/             Hardhat project (own package.json)
-e2e/                   Playwright specs; e2e/auth.ts mints test-only session cookies
+e2e/                   Playwright specs; e2e/auth.ts mints test-only session cookies (and registers their `sid`)
 docs/                  this folder
 ```
 
@@ -68,3 +68,15 @@ The Auth.js session is the only identity. `requireUserId()` takes no request: no
 query or body can name a user. Wallet sign-in is SIWE with stateless HMAC nonces that are
 single use; OAuth accounts map to one app user through `user_identities`. Details:
 `src/lib/auth/`.
+
+Sessions are Auth.js JWTs (the SIWE Credentials provider rules out database sessions), but
+each JWT carries a `sid` that must be a live row in `auth_sessions`, checked on every
+`auth()`. Sign-out deletes the row, so a copied cookie dies with it.
+`revokeUserSessions()` ends all of a user's sessions, and deleting a user cascades. Rows
+slide their expiry (30 days) at most once a day.
+
+CSRF: Auth.js guards its own routes with its CSRF token. For our API, `getUserId()` treats
+a cross-site request (`Sec-Fetch-Site`, else `Origin` vs `Host`) as anonymous and
+`requireUserId()` answers 403, so another site can't act with the user's cookie. Same-site
+counts as foreign too, because other Workers on the account's `*.workers.dev` subdomain
+are same-site.

@@ -38,7 +38,7 @@ export function useSiweSignIn() {
   const { address, chainId } = useAccount();
   const { signMessageAsync } = useSignMessage();
   const { switchChainAsync } = useSwitchChain();
-  const { update } = useSession();
+  const { update, status } = useSession();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,5 +69,7 @@ export function useSiweSignIn() {
     }
   }, [address, chainId, signMessageAsync, switchChainAsync, update]);
 
-  return { signInWithWallet, pending, error, canSign: !!address && !!chainId };
+  // Wait for the first session fetch: on a cookie-less visit it sets the CSRF cookie, and a
+  // sign-in racing it can end up with a token that doesn't match (Auth.js MissingCSRF).
+  return { signInWithWallet, pending, error, canSign: !!address && !!chainId && status !== "loading" };
 }
