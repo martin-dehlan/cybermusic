@@ -66,3 +66,27 @@ test("deleting a song unpins its tracks, but not files a fork still uses", async
   expect((await request.get(audio.url)).status()).toBe(404);
   expect((await request.get(cover.url)).status()).toBe(200); // the fork still shows it
 });
+
+test("replacing a song's mix unpins the old mix", async ({ request }) => {
+  const s = await song(request, "Unpin remix");
+  const first = await uploadAudio(request, AUTH);
+  const second = await uploadAudio(request, AUTH);
+  expect((await request.patch(`/api/songs/${s.id}`, { headers: AUTH, data: { ipfs_url: first.url } })).status()).toBe(200);
+  expect((await request.patch(`/api/songs/${s.id}`, { headers: AUTH, data: { ipfs_url: second.url } })).status()).toBe(200);
+  expect((await request.get(first.url)).status()).toBe(404);
+  expect((await request.get(second.url)).status()).toBe(200);
+});
+
+test("a minted song keeps its files: no status change, no replacement, no delete", async ({ request }) => {
+  const s = await song(request, "Minted keeps files");
+  const mix = await uploadAudio(request, AUTH);
+  const other = await uploadAudio(request, AUTH);
+  await request.patch(`/api/songs/${s.id}`, { headers: AUTH, data: { ipfs_url: mix.url } });
+  expect((await request.patch(`/api/songs/${s.id}`, { headers: AUTH, data: { status: "minted" } })).status()).toBe(200);
+
+  expect((await request.patch(`/api/songs/${s.id}`, { headers: AUTH, data: { status: "draft" } })).status()).toBe(409);
+  expect((await request.patch(`/api/songs/${s.id}`, { headers: AUTH, data: { ipfs_url: other.url } })).status()).toBe(409);
+  expect((await request.patch(`/api/songs/${s.id}`, { headers: AUTH, data: { name: "Renamed is fine" } })).status()).toBe(200);
+  expect((await request.delete(`/api/songs/${s.id}`, { headers: AUTH })).status()).toBe(400);
+  expect((await request.get(mix.url)).status()).toBe(200);
+});

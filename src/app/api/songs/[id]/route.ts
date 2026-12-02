@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUserId } from "@/lib/api-auth";
 import { getDb, toCamel, toCamelAll } from "@/lib/db";
-import { withErrors, BadRequest, Forbidden, NotFound } from "@/lib/api-error";
+import { withErrors, BadRequest, Conflict, Forbidden, NotFound } from "@/lib/api-error";
 import { parseJson } from "@/lib/api-validate";
 import { patchSongSchema } from "@/features/songs/schemas";
 import { rateLimit } from "@/lib/rate-limit";
 import { ownsUpload } from "@/features/storage/server/quota";
 import { getPinataOrNull } from "@/features/storage/server/pinata";
-import { cidsOf, releaseCids } from "@/features/storage/server/unpin";
+import { cidsOf, markAttached, releaseCids } from "@/features/storage/server/unpin";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -84,6 +84,13 @@ export const PATCH = withErrors<Ctx>(async (req, { params }) => {
   if (song.creator_id !== userId) throw Forbidden();
 
   const body = await parseJson(req, patchSongSchema);
+  // A minted token points at the song's files: they and the status are frozen.
+  if (song.status === "minted") {
+    const frozen = (["status", "ipfs_url", "image", "meta_url"] as const).some(
+      (k) => body[k] !== undefined && body[k] !== song[k]
+    );
+    if (frozen) throw Conflict("A minted song's files and status cannot change");
+  }
   // The song's mix must be audio this user uploaded (counted in their quota), like tracks.
   if (body.ipfs_url && !(await ownsUpload(db, userId, body.ipfs_url, "audio")))
     throw Forbidden("Upload the audio first");
@@ -99,6 +106,9 @@ export const PATCH = withErrors<Ctx>(async (req, { params }) => {
 
   values.push(id);
   await db.run(`UPDATE songs SET ${updates.join(", ")} WHERE id = ?`, ...values);
+
+  const now = Math.floor(Date.now() / 1000);
+  for (const k of ["ipfs_url", "image", "meta_url"] as const) await markAttached(db, userId, body[k], now);
 
   // A replaced mix, cover or metadata file is unpinned (#26), unless something else uses it.
   // Never for minted songs: the token points at those files.

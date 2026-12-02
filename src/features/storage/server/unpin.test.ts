@@ -5,9 +5,10 @@ import { livePinata, type PinataClient } from "./pinata";
 import { mockFileByCid, mockPinata, mockReceive, mockStore, resetMockStore, verifyMockToken } from "./pinata-mock";
 import { userUsage } from "./quota";
 import { completeUpload, createUpload } from "./uploads";
-import { cidsOf, releaseCids, releaseUserUploads } from "./unpin";
+import { cidsOf, markAttached, releaseCids, releaseUserUploads, SETTLE_SECONDS, sweepUserUploads } from "./unpin";
 
 const NOW = 1_800_000_000;
+const LATER = NOW + SETTLE_SECONDS + 1;
 
 describe("delete = unpin", () => {
   let db: Db;
@@ -37,7 +38,7 @@ describe("delete = unpin", () => {
     const { url, cid } = await upload("alice", 1);
     expect((await userUsage(db, "alice", NOW)).usedBytes).toBe(100);
 
-    const report = await releaseCids(db, pinata, cidsOf([url]));
+    const report = await releaseCids(db, pinata, cidsOf([url]), LATER);
     expect(report).toEqual({ unpinned: [cid], kept: [], failed: [] });
     expect(mockFileByCid(cid)).toBeNull();
     expect(mockStore().totalBytes).toBe(0);
@@ -51,24 +52,24 @@ describe("delete = unpin", () => {
     await addTrack(a.url);
     await db.run("UPDATE songs SET image = ?, ipfs_url = ? WHERE id = ?", b.url, `ipfs://${c.cid}`, songId);
 
-    const report = await releaseCids(db, pinata, [a.cid, b.cid, c.cid]);
+    const report = await releaseCids(db, pinata, [a.cid, b.cid, c.cid], LATER);
     expect(report.kept.sort()).toEqual([a.cid, b.cid, c.cid].sort());
     expect(mockFileByCid(a.cid)).not.toBeNull();
   });
 
   it("ignores files we did not upload (seed covers, legacy pins)", async () => {
-    expect(await releaseCids(db, pinata, ["QmLegacy"])).toEqual({ unpinned: [], kept: [], failed: [] });
+    expect(await releaseCids(db, pinata, ["QmLegacy"], LATER)).toEqual({ unpinned: [], kept: [], failed: [] });
   });
 
   it("keeps the row (and the quota) when Pinata fails or is not configured", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { cid } = await upload("alice", 1);
     const broken: PinataClient = { ...pinata, deleteFile: async () => Promise.reject(new Error("502")) };
-    expect((await releaseCids(db, broken, [cid])).failed).toEqual([cid]);
-    expect((await releaseCids(db, null, [cid])).failed).toEqual([cid]);
+    expect((await releaseCids(db, broken, [cid], LATER)).failed).toEqual([cid]);
+    expect((await releaseCids(db, null, [cid], LATER)).failed).toEqual([cid]);
     expect((await userUsage(db, "alice", NOW)).usedBytes).toBe(100);
     // A later retry works.
-    expect((await releaseCids(db, pinata, [cid])).unpinned).toEqual([cid]);
+    expect((await releaseCids(db, pinata, [cid], LATER)).unpinned).toEqual([cid]);
   });
 
   it("drops the bytes only when the last record of a CID goes (mock)", async () => {
@@ -77,9 +78,9 @@ describe("delete = unpin", () => {
     expect(second.cid).toBe(first.cid);
     await addTrack(first.url);
     // Track still refers to the CID: nothing is unpinned, for either user.
-    expect((await releaseCids(db, pinata, [first.cid])).kept).toEqual([first.cid]);
+    expect((await releaseCids(db, pinata, [first.cid], LATER)).kept).toEqual([first.cid]);
     await db.run("DELETE FROM tracks");
-    expect((await releaseCids(db, pinata, [first.cid])).unpinned).toEqual([first.cid]);
+    expect((await releaseCids(db, pinata, [first.cid], LATER)).unpinned).toEqual([first.cid]);
     expect(mockStore().files.size).toBe(0);
     expect(mockStore().totalBytes).toBe(0);
   });
@@ -88,9 +89,48 @@ describe("delete = unpin", () => {
     const mine = await upload("bob", 4);
     const used = await upload("bob", 5);
     await addTrack(used.url); // bob's take on alice's song stays (CC BY contribution)
-    const report = await releaseUserUploads(db, pinata, "bob");
+    const report = await releaseUserUploads(db, pinata, "bob", NOW);
     expect(report.unpinned).toEqual([mine.cid]);
     expect(report.kept).toEqual([used.cid]);
+  });
+
+  it("releases an attached upload at once, but never a fresh unattached one", async () => {
+    const attached = await upload("alice", 6);
+    await markAttached(db, "alice", attached.url, NOW);
+    expect((await releaseCids(db, pinata, [attached.cid], NOW)).unpinned).toEqual([attached.cid]);
+
+    // Same bytes as a file being released, uploaded by bob a moment ago, not attached yet.
+    const a = await upload("alice", 7);
+    await markAttached(db, "alice", a.url, NOW);
+    const b = await upload("bob", 7);
+    await releaseCids(db, pinata, [a.cid], NOW);
+    expect(await db.first("SELECT user_id FROM uploads WHERE cid = ?", b.cid)).toEqual({ user_id: "bob" });
+    expect(mockFileByCid(b.cid)).not.toBeNull();
+  });
+
+  it("the sweep retries failed unpins and collects never-attached uploads once settled", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const orphan = await upload("alice", 1);
+    const failed = await upload("alice", 2);
+    const used = await upload("alice", 3);
+    // (attach after all uploads: signing an upload runs the sweep itself)
+    await markAttached(db, "alice", failed.url, NOW);
+    await addTrack(used.url);
+    const broken: PinataClient = { ...pinata, deleteFile: async () => Promise.reject(new Error("502")) };
+    expect((await releaseCids(db, broken, [failed.cid], NOW)).failed).toEqual([failed.cid]);
+
+    // Right away: only the attached-then-failed one is due; the fresh orphan is settling.
+    expect((await sweepUserUploads(db, pinata, "alice", NOW)).unpinned).toEqual([failed.cid]);
+    // Later: the orphan goes, the used take stays.
+    expect((await sweepUserUploads(db, pinata, "alice", LATER)).unpinned).toEqual([orphan.cid]);
+    expect(await db.all("SELECT cid FROM uploads WHERE user_id = 'alice'")).toEqual([{ cid: used.cid }]);
+  });
+
+  it("signing a new upload sweeps the user's unused uploads first (frees quota)", async () => {
+    await upload("alice", 1, 1000);
+    expect((await userUsage(db, "alice", LATER)).usedBytes).toBe(1000);
+    await createUpload(db, pinata, "alice", { kind: "audio", mimeType: "audio/webm", size: 10 }, LATER);
+    expect((await userUsage(db, "alice", LATER)).usedBytes).toBe(0);
   });
 
   it("cidsOf takes gateway URLs and ipfs URIs, skips the rest", () => {

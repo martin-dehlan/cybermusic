@@ -91,14 +91,25 @@ Pinata (`DELETE /v3/files/public/:id`) and its `uploads` row is deleted, which f
   (`PATCH /api/songs/:id`): the old file. Never on minted songs, because the token points
   at those files.
 - **A file still in use is kept:** if any song or track still refers to the CID (a fork
-  keeps its cover, the same take on two tracks), it stays pinned.
-- **Best effort:** if Pinata fails or isn't configured, the delete still goes through.
-  The `uploads` row stays (it still counts against the quota), and the failure is logged
-  and sent to Sentry. There is no automatic retry yet.
-- **Not covered:**
-  - files uploaded but never attached to anything stay pinned and counted
-  - if the same bytes are uploaded again while an old copy is being released, the new
-    copy can be unpinned too (same CID, very rare)
+  keeps its cover, the same take on two tracks), it stays pinned. The check uses
+  `instr()` on the URL columns. A false match only keeps a file. `ipfs_url` values always
+  carry the exact CID of an upload (ownership check), so nothing is missed there.
+- **Who owns the file doesn't matter:** a song owner deleting a track unpins the
+  editor's take, and an editor's new take unpins the earlier one. That also frees the
+  uploader's quota.
+- **Attached vs. fresh:** an upload is marked `attached_at` when a track or song first
+  uses it. Attached uploads are unpinned as soon as their last reference goes.
+  Unattached ones are left alone until they are 15 minutes old (URL lifetime plus
+  grace), so a just-uploaded file with the same bytes as one being released is never
+  unpinned.
+- **Sweep:** when a user signs a new upload, up to 5 of their unreferenced uploads are
+  released first. These are failed unpins (retried here) and uploads that were never
+  used and are older than 15 minutes. That frees their quota.
+- **Minted songs are frozen:** `PATCH` refuses (409) any change to `status`, `ipfs_url`,
+  `image` or `meta_url`, and `DELETE` refuses (400). Their files are never unpinned.
+- **Never fails the delete:** if Pinata fails or isn't configured, the delete still goes
+  through. The `uploads` row stays (it still counts) until the sweep retries it, and the
+  failure is logged and sent to Sentry.
 - **For other lanes:**
   - account deletion (M1): call `releaseUserUploads(db, pinata, userId)` after deleting
     the user's songs and tracks and before deleting the user row. The row's ON DELETE

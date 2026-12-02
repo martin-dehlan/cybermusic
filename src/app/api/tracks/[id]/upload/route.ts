@@ -8,7 +8,7 @@ import { uploadTrackSchema } from "@/features/songs/schemas";
 import { rateLimit } from "@/lib/rate-limit";
 import { ownsUpload } from "@/features/storage/server/quota";
 import { getPinataOrNull } from "@/features/storage/server/pinata";
-import { cidsOf, releaseCids } from "@/features/storage/server/unpin";
+import { cidsOf, markAttached, releaseCids } from "@/features/storage/server/unpin";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -37,6 +37,7 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
     ipfsUrl,
     id
   );
+  await markAttached(db, userId, ipfsUrl, Math.floor(Date.now() / 1000));
   // A replaced take is unpinned (#26), unless a fork or another track still uses it.
   if (track.ipfs_url && track.ipfs_url !== ipfsUrl)
     await releaseCids(db, getPinataOrNull(new URL(req.url).origin), cidsOf([track.ipfs_url]));

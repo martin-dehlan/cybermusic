@@ -5,6 +5,8 @@ import type { StorageUsage } from "../schemas";
 
 const MB = 1024 * 1024;
 const DAY = 24 * 60 * 60;
+/** How long a signed upload URL stays valid. Enough for a 25 MB upload on a slow line. */
+export const UPLOAD_URL_TTL_SECONDS = 5 * 60;
 /** A pending upload holds its size until its URL (plus the completion grace) runs out. */
 export const RESERVATION_SECONDS_AFTER_EXPIRY = 10 * 60;
 
