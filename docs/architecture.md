@@ -11,7 +11,7 @@ Cybermusic v2: a free DAW-style tool for making songs together, with publishing 
 | Hosting | Cloudflare Workers Free on `*.workers.dev` via the OpenNext adapter (#2). Today the code still uses `@cloudflare/next-on-pages` |
 | Data | Cloudflare D1 in production, SQLite (better-sqlite3) locally and in tests |
 | Auth | Auth.js v5, JWT sessions. Today: wallet (SIWE) and GitHub. Planned: Google (#10), email one-time code (#61) |
-| Audio files | IPFS via Pinata Free, uploaded straight from the browser (#23) |
+| Audio files | IPFS via Pinata Free, uploaded straight from the browser with signed URLs (`docs/storage.md`) |
 | Web3 | ERC-1155 contract on Base Sepolia (`contracts/`, Hardhat), minting only |
 
 Collaboration lives off-chain (D1). Only minting touches the chain, and a wallet is never
