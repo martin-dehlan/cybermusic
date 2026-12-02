@@ -6,18 +6,7 @@ import { siweProofSchema } from "./schemas";
 import { expectedSiweSite, verifySiweProof } from "./siwe";
 import { rateLimit } from "@/lib/rate-limit";
 import { resolveOAuthUser, resolveWalletUser } from "./identities";
-import { SESSION_MAX_AGE_S, createSession, revokeSession, touchSession } from "./sessions";
-
-async function sessionState(sid: string, userId: string) {
-  let db;
-  try {
-    db = await getDb();
-  } catch (err) {
-    console.error("[auth] db unavailable for session check", err);
-    return "unknown" as const;
-  }
-  return touchSession(db, sid, userId);
-}
+import { SESSION_MAX_AGE_S, createSession, keepsToken, revokeSession, sessionState } from "./sessions";
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
@@ -80,7 +69,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         if (typeof token.sid !== "string" || typeof token.userId !== "string") return null;
         // "unknown" = D1 unreachable: keep the session rather than sign everyone out for good.
         // Revocation waits for D1, but so does every write a revoked cookie could attempt.
-        if ((await sessionState(token.sid, token.userId)) === "dead") return null;
+        if (!keepsToken(await sessionState(getDb, token.sid, token.userId))) return null;
       }
 
       if (trigger === "update" && token.userId) {

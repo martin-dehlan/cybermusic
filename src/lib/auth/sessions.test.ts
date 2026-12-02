@@ -5,9 +5,11 @@ import {
   SESSION_MAX_AGE_S,
   SESSION_REFRESH_S,
   createSession,
+  keepsToken,
   pruneExpiredSessions,
   revokeSession,
   revokeUserSessions,
+  sessionState,
   touchSession,
 } from "./sessions";
 
@@ -104,5 +106,17 @@ describe("auth session registry", () => {
     vi.setSystemTime(new Date(Date.now() + 120 * 1000));
     await touchSession(db, sid, "u1");
     expect(await expiresOf(sid)).toBe(first! + SESSION_REFRESH_S + 60);
+  });
+
+  it("keeps the token unless the session is known dead (D1 errors never sign out)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const sid = await createSession(db, "u1");
+    expect(keepsToken(await sessionState(async () => db, sid, "u1"))).toBe(true);
+    await revokeSession(db, sid);
+    expect(keepsToken(await sessionState(async () => db, sid, "u1"))).toBe(false);
+
+    const dbDown = async (): Promise<Db> => { throw new Error("no D1 binding"); };
+    expect(await sessionState(dbDown, sid, "u1")).toBe("unknown");
+    expect(keepsToken(await sessionState(dbDown, sid, "u1"))).toBe(true);
   });
 });

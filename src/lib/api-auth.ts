@@ -16,6 +16,8 @@ export function isSameOriginRequest(h: HeaderSource): boolean {
   if (site) return site === "same-origin" || site === "none";
   const origin = h.get("origin");
   if (!origin) return true;
+  // Host only, not scheme: just browsers without Sec-Fetch-Site get here, and an http://
+  // origin on our exact host would take a network attacker who can do worse anyway.
   const host = h.get("host");
   try {
     return !!host && new URL(origin).host === host;

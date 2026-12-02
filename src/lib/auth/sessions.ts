@@ -71,3 +71,28 @@ export async function pruneExpiredSessions(db: Db): Promise<number> {
   const { changes } = await db.run("DELETE FROM auth_sessions WHERE expires_at <= ?", now());
   return changes;
 }
+
+/** touchSession, but a db that can't even be opened also counts as "unknown". */
+export async function sessionState(
+  getDb: () => Promise<Db>,
+  sid: string,
+  userId: string
+): Promise<"live" | "dead" | "unknown"> {
+  let db: Db;
+  try {
+    db = await getDb();
+  } catch (err) {
+    console.error("[auth] db unavailable for session check", err);
+    return "unknown";
+  }
+  return touchSession(db, sid, userId);
+}
+
+/**
+ * Whether the JWT survives this check. Only a session known to be dead ends it: "unknown"
+ * (a failed lookup) keeps it, or a D1 hiccup would sign users out for good. A revoked cookie
+ * can therefore pass while its own lookup fails; writes it attempts need D1 too.
+ */
+export function keepsToken(state: "live" | "dead" | "unknown"): boolean {
+  return state !== "dead";
+}
