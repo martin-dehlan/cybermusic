@@ -43,6 +43,8 @@ export function migrateSqlite(sqlite: SqliteLike, dir = MIGRATIONS_DIR): string[
   );
   const pending = migrationFiles(dir).filter((f) => !applied.has(f));
   const apply = sqlite.transaction((file: string) => {
+    // Re-check under the IMMEDIATE lock: another process may have applied it meanwhile.
+    if (sqlite.prepare("SELECT 1 FROM d1_migrations WHERE name = ?").get(file)) return;
     sqlite.exec(fs.readFileSync(path.join(dir, file), "utf-8"));
     sqlite.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(file);
   });

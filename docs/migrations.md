@@ -17,5 +17,5 @@
 - **Local dev:** automatic on first database access (`src/lib/migrate-sqlite.ts`). A local
   `db/cybermusic.sqlite` from before tracking must be deleted once (the dev server log says so).
 - **Tests / e2e:** applied fresh to an in-memory or temp database.
-- **D1 (remote):** `npx wrangler d1 migrations apply cybermusic --remote`, before deploying
+- **D1 (remote):** `npx wrangler d1 migrations apply cybermusic-preview --remote` (production DB later), before deploying
   code that needs the change. Same history table (`d1_migrations`) as the local runner.

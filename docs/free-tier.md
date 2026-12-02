@@ -1,18 +1,28 @@
 # Free-tier budget
 
-Owner rule: free tiers only, no card, no own domain (`*.workers.dev`). Figures from the plan
-on #1; re-checked against live docs in the M0.1 spike (#2).
+Owner rules: free tiers only, no card, no own domain (`*.workers.dev`). The Cloudflare account
+is **shared with chainship**: Workers, D1 and KV limits are per account, so cybermusic's budget
+is what chainship leaves (owner decision 2026-12-02; if it gets tight, chainship moves out).
+Never modify chainship resources. Figures checked against the live docs on 2026-12-02 (#2).
 
-| Resource | Free limit | Design consequence |
-|---|---|---|
-| Workers requests | 100k/day | static assets don't count |
-| Workers CPU | 10 ms/request | heavy pages static or client-rendered; measured in #2 |
-| Worker size | 3 MiB compressed | server-only deps stay small; measured in #2 |
-| D1 | 5M rows read/day, 100k rows written/day, 500 MB/DB | batch counters and notifications; anonymous requests must not write (SIWE nonces are stateless for this reason) |
-| KV | 100k reads/day, **1k writes/day** | no per-request writes (rate limiting moves off KV, #6) |
-| R2 | needs a card | not used |
-| Pinata (IPFS) | about 1 GB (to confirm) | compress audio in the browser, per-user quota (#24, #25) |
-| Base Sepolia | faucet gas | testnet-only deployer and signer keys |
+| Resource | Free limit (per account) | chainship uses | Design consequence |
+|---|---|---|---|
+| Workers requests | 100,000/day (Error 1027 beyond) | ~160–300/day | static assets don't count |
+| Workers CPU | 10 ms/request, "some built-in flexibility"; consistent overruns are terminated (1102) | p50 7–9 ms, p99 18–60 ms | prerendered shells + client fetch; measured: see `docs/architecture.md` |
+| Worker startup | 1 s for global scope | | keep the server bundle small (wallet UI client-only) |
+| Worker size | 64 MiB uncompressed (no compressed limit any more) | | ours: ~9 MB / 2.0 MB gzip (2026-12-02) |
+| Workers per account | 100 | 1 | preview + production = 2 |
+| Subrequests | 50/request; D1 queries count | | batch D1 queries (`db.batch` = 1) |
+| D1 | 5M rows read/day, 100k rows written/day, 10 DBs, 500 MB/DB, 5 GB total | none | batch counters and notifications; anonymous requests never write (SIWE nonces are stateless for this reason) |
+| KV | 100k reads/day, **1k writes/day**, 1k deletes/lists/day | none | no per-request writes: rate limiting moves off KV (#6) |
+| Workers Logs | 0.5 GB/day ingestion, 7 days retention (Observability pricing from 2026-12-01) | | log one line per error, not per request |
+| R2 | needs a card | | not used (OpenNext uses the static-assets cache) |
+| Pinata | 1 GB storage, 10 GB bandwidth, ~500 files, ~10k requests (per month, page is not explicit) | | compress audio in the browser, per-user quota (#24, #25); 500 files is the tightest limit |
+| Base Sepolia | faucet gas | | testnet-only deployer and signer keys |
 
-Fallback if Next.js on Workers Free does not fit (approved): static export on Workers static
-assets plus one small API Worker.
+**Usage check:** `node scripts/cf-usage.mjs [days]` (read-only, after loading `.env.tools`)
+prints daily account usage per Worker and D1 against these limits and exits 3 when any is at 80%.
+Cloudflare has no native usage alert on Free; M8.5 runs this check on a cron trigger and alerts.
+
+Fallback if Next.js on Workers Free does not hold up (approved): static export on Workers static
+assets plus one small API Worker. Trigger: requests with status "exceeded resources" (Error 1102) showing up day after day in `cf-usage`.

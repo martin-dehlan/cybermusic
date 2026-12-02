@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { captureError } from "./sentry";
 
 export class HttpError extends Error {
   status: number;
@@ -47,8 +46,9 @@ export function withErrors<Ctx = unknown>(h: Handler<Ctx>): Handler<Ctx> {
       if (err instanceof SyntaxError && /JSON/i.test(err.message)) {
         return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
       }
-      console.error("[api-error]", err);
-      captureError(err, { url: req.url, method: req.method });
+      // Workers logs (observability is on in wrangler.jsonc). Server-side Sentry is out: @sentry/nextjs
+      // targets Node and added ~1.9 MB to every cold start (#2); a Workers-native reporter can come later.
+      console.error("[api-error]", req.method, req.url, err);
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }
   };

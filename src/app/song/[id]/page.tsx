@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useApi } from "@/features/songs/hooks/useApi";
 import { AddTrackDialog } from "@/features/songs/components/AddTrackDialog";
-import { CreateNFT } from "@/features/web3/components/CreateNFT";
+import { MintPanel } from "@/features/web3/lazy";
 import { ExportPanel } from "@/features/songs/components/ExportPanel";
 import { Comments } from "@/features/social/components/Comments";
 import { useToast } from "@/components/ui/Toast";
@@ -235,7 +235,7 @@ export default function SongDetail() {
       </div>
 
       {/* NFT Mint Section */}
-      {isOwner && <CreateNFT song={song} tracks={song.tracks} />}
+      {isOwner && <MintPanel song={song} tracks={song.tracks} />}
 
       {/* Add Track Dialog */}
       <AddTrackDialog
