@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useAuth } from "@/hooks/useAuth";
-import { useApi } from "@/hooks/useApi";
-import { NewSongDialog } from "@/components/Song/NewSongDialog";
-import { SongList } from "@/components/Song/SongList";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { useApi } from "@/features/songs/hooks/useApi";
+import { NewSongDialog } from "@/features/songs/components/NewSongDialog";
+import { SongList } from "@/features/songs/components/SongList";
 import { SongGridSkeleton } from "@/components/ui/Skeleton";
 import type { Song } from "@/types";
 

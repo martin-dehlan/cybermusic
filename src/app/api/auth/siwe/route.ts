@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withErrors } from "@/lib/api-error";
 import { rateLimit } from "@/lib/rate-limit";
-import { issueSiweNonce } from "@/lib/siwe";
+import { issueSiweNonce } from "@/lib/auth/siwe";
 
 /** Issue a nonce for a SIWE message (sign-in or wallet link). Stateless: no database write. */
 export const GET = withErrors(async (req) => {

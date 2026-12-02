@@ -1,5 +1,5 @@
 import path from "node:path";
-import fs from "node:fs";
+import { migrateSqlite } from "./migrate-sqlite";
 
 export interface RunResult {
   lastInsertId: number;
@@ -78,26 +78,12 @@ async function createSqliteAdapter(): Promise<Db> {
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
 
-  const tables = sqlite
-    .prepare("SELECT name FROM sqlite_master WHERE type='table'")
-    .all() as { name: string }[];
-  const has = (n: string) => tables.find((t) => t.name === n);
-
-  const migrationsDir = path.join(process.cwd(), "db", "migrations");
-  const runMigration = (file: string) =>
-    sqlite.exec(fs.readFileSync(path.join(migrationsDir, file), "utf-8"));
-
-  if (!has("users")) runMigration("001_init.sql");
-  if (!has("comments")) runMigration("002_comments.sql");
-  if (!has("notifications")) runMigration("003_notifications.sql");
-
-  const songCols = sqlite.prepare("PRAGMA table_info(songs)").all() as {
-    name: string;
-  }[];
-  if (!songCols.find((c) => c.name === "genre")) runMigration("004_genres.sql");
-  if (!songCols.find((c) => c.name === "plays")) runMigration("005_plays.sql");
-  if (!has("siwe_used_nonces")) runMigration("006_siwe_nonces.sql");
-  if (!has("user_identities")) runMigration("007_user_identities.sql");
+  try {
+    migrateSqlite(sqlite);
+  } catch (err) {
+    sqlite.close(); // getDb() retries on the next request; don't leak a handle each time
+    throw err;
+  }
 
   return {
     async first<T>(sql: string, ...params: unknown[]) {

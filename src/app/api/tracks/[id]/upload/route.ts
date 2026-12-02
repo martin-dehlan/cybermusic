@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUserId } from "@/lib/api-auth";
 import { getDb, toCamel } from "@/lib/db";
-import { createNotification } from "@/lib/notifications";
+import { createNotification } from "@/features/social/notifications";
 import { withErrors, Forbidden, NotFound } from "@/lib/api-error";
 import { parseJson } from "@/lib/api-validate";
-import { uploadTrackSchema } from "@/lib/schemas";
+import { uploadTrackSchema } from "@/features/songs/schemas";
 import { rateLimit } from "@/lib/rate-limit";
 
 type Ctx = { params: Promise<{ id: string }> };

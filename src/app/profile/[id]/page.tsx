@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { useAuth } from "@/hooks/useAuth";
-import { SongList } from "@/components/Song/SongList";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { SongList } from "@/features/songs/components/SongList";
 import type { Song } from "@/types";
 
 interface UserProfile {

@@ -3,7 +3,7 @@ import { requireUserId } from "@/lib/api-auth";
 import { getDb, toCamelAll } from "@/lib/db";
 import { withErrors, NotFound } from "@/lib/api-error";
 import { parseJson } from "@/lib/api-validate";
-import { createCommentSchema } from "@/lib/schemas";
+import { createCommentSchema } from "@/features/social/schemas";
 import { rateLimit } from "@/lib/rate-limit";
 
 type Ctx = { params: Promise<{ id: string }> };

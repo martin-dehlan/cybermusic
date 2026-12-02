@@ -3,7 +3,7 @@ import { SiweMessage } from "siwe";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { SEED } from "./global-setup";
 import { sessionHeaders } from "./auth";
-import { SIWE_STATEMENTS, type SiwePurpose } from "../src/lib/siwe-shared";
+import { SIWE_STATEMENTS, type SiwePurpose } from "../src/lib/auth/siwe-shared";
 
 /** Sign a SIWE message for this server with a throwaway key (generated per run). */
 async function proofFor(

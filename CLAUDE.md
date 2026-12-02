@@ -20,12 +20,13 @@ Hybrid: off-chain collaboration (D1), on-chain ownership (NFT mint only).
 - **Wallet is optional**: users can collaborate fully without a wallet (Email/OAuth login). Wallet only needed for NFT minting. Users can connect a wallet later at any time.
 
 ## Structure
-- `app/` — Next.js App Router pages (index, main, overview, song/[id])
-- `components/` — React components (Song/, SlotMachine/, Button/)
-- `hooks/` — Custom hooks (useAuth, useWallet, useApi, useIpfs, useContract, useAudioMixer, useSlotMachine, usePlayer)
-- `app/api/` — Next.js Route Handlers → Cloudflare Workers (API + SIWE + Pinata proxy)
+Read `docs/architecture.md` (layout, identity) and `docs/conventions.md` (rules for parallel lanes) first.
+- `src/app/` — routes only (pages, layouts, thin route handlers)
+- `src/features/<feature>/` — feature code: auth, songs, daw, slot-machine, social, storage, web3
+- `src/lib/` — shared platform (Db, auth, api helpers, rate limit); never imports features
+- `db/migrations/` — `<YYYYMMDDHHMM>_<name>.sql` (`docs/migrations.md`)
 - `contracts/` — Hardhat project with CyberMusic.sol
-- `public/` — Instrument images, Rive animations, SVGs
+- `public/` — Instrument images, SVGs
 
 ## Commands
 - Once per clone: `npm ci && npm run contracts:install && npm run hooks:install` (deps, contract deps, gitleaks pre-commit hook)
@@ -34,7 +35,7 @@ Hybrid: off-chain collaboration (D1), on-chain ownership (NFT mint only).
 - Build: `npm run build`
 - Contract test: `cd contracts && npx hardhat test`
 - Deploy contract: `cd contracts && npx hardhat run scripts/deploy.ts --network base-sepolia`
-- DB migration: `npx wrangler d1 execute cybermusic --file=db/migrations/001_init.sql`
+- DB migrations (D1): `npx wrangler d1 migrations apply cybermusic --remote` (local: automatic, `docs/migrations.md`)
 
 ## Verification
 After every change, run in this order:
@@ -44,18 +45,18 @@ After every change, run in this order:
 
 ## Conventions
 - React components: functional components with TypeScript
-- Hooks for all business logic (`hooks/useAuth.ts`, etc.)
+- Client logic in feature hooks (`src/features/<feature>/hooks/`)
 - Server-side: Next.js Route Handlers for API endpoints
 - Auth via Auth.js — supports SIWE (wallet) and Email/OAuth providers
 - Wallet is optional — never gate collaboration features behind wallet
-- Smart contract interactions ONLY in `hooks/useContract.ts`
+- Smart contract interactions ONLY in `src/features/web3/hooks/useContract.ts`
 - User identity = Auth.js session (UUID), NOT wallet address
-- For stack-specific guidance, see `docs/` directory
+- Project docs: `docs/` (architecture, conventions, free tier, migrations)
 
 ## Don't
 - NEVER store Pinata API key in frontend code — always proxy through API route
 - NEVER put collaboration logic on-chain — only NFT minting goes on-chain
 - NEVER require a wallet for non-NFT features — collaboration must work without wallet
 - NEVER use wallet address as primary user ID — use Auth.js session UUID
-- NEVER import from the old `services/useMoralis.js` — it's dead code on `main` branch
+- NEVER accept a user id from the client (header, query, body): identity = `requireUserId()`
 - NEVER use `pages/` router — use App Router (`app/`) only

@@ -3,7 +3,7 @@ import { requireUserId } from "@/lib/api-auth";
 import { getDb, toCamel, toCamelAll } from "@/lib/db";
 import { withErrors } from "@/lib/api-error";
 import { parseJson, parseQuery } from "@/lib/api-validate";
-import { createSongSchema, songsQuerySchema } from "@/lib/schemas";
+import { createSongSchema, songsQuerySchema } from "@/features/songs/schemas";
 import { rateLimit } from "@/lib/rate-limit";
 
 const COVER_IMAGES = [

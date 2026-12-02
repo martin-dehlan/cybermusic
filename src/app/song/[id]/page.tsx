@@ -3,17 +3,17 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { useAuth } from "@/hooks/useAuth";
-import { useApi } from "@/hooks/useApi";
-import { AddTrackDialog } from "@/components/Song/AddTrackDialog";
-import { CreateNFT } from "@/components/Song/CreateNFT";
-import { ExportPanel } from "@/components/Song/ExportPanel";
-import { Comments } from "@/components/Song/Comments";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { useApi } from "@/features/songs/hooks/useApi";
+import { AddTrackDialog } from "@/features/songs/components/AddTrackDialog";
+import { CreateNFT } from "@/features/web3/components/CreateNFT";
+import { ExportPanel } from "@/features/songs/components/ExportPanel";
+import { Comments } from "@/features/social/components/Comments";
 import { useToast } from "@/components/ui/Toast";
 import type { Song, Track } from "@/types";
 
 // DAW uses WaveSurfer which needs browser APIs — load client-only
-const DAW = dynamic(() => import("@/components/DAW/DAW").then((m) => m.DAW), {
+const DAW = dynamic(() => import("@/features/daw/components/DAW").then((m) => m.DAW), {
   ssr: false,
   loading: () => (
     <div className="h-40 bg-zinc-900 rounded-xl flex items-center justify-center text-zinc-500">

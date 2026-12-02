@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useApi } from "@/hooks/useApi";
-import { SongList } from "@/components/Song/SongList";
+import { useApi } from "@/features/songs/hooks/useApi";
+import { SongList } from "@/features/songs/components/SongList";
 import type { Song } from "@/types";
 
 export default function Overview() {
