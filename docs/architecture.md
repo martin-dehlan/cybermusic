@@ -8,9 +8,9 @@ Cybermusic v2: a free DAW-style tool for making songs together, with publishing 
 | Layer | Choice |
 |---|---|
 | App | Next.js 16 (App Router), React 19, TypeScript, Tailwind 4 |
-| Hosting | Cloudflare Workers Free on `*.workers.dev` (OpenNext adapter, #2) |
+| Hosting | Cloudflare Workers Free on `*.workers.dev` via the OpenNext adapter (#2). Today the code still uses `@cloudflare/next-on-pages` |
 | Data | Cloudflare D1 in production, SQLite (better-sqlite3) locally and in tests |
-| Auth | Auth.js v5, JWT sessions: wallet (SIWE), Google (#10), email one-time code (#61) |
+| Auth | Auth.js v5, JWT sessions. Today: wallet (SIWE) and GitHub. Planned: Google (#10), email one-time code (#61) |
 | Audio files | IPFS via Pinata Free, uploaded straight from the browser (#23) |
 | Web3 | ERC-1155 contract on Base Sepolia (`contracts/`, Hardhat), minting only |
 

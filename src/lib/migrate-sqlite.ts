@@ -34,7 +34,7 @@ export function migrateSqlite(sqlite: SqliteLike, dir = MIGRATIONS_DIR): string[
       );
     }
     sqlite.exec(
-      "CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+      "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)"
     );
   }
 
@@ -46,6 +46,7 @@ export function migrateSqlite(sqlite: SqliteLike, dir = MIGRATIONS_DIR): string[
     sqlite.exec(fs.readFileSync(path.join(dir, file), "utf-8"));
     sqlite.prepare("INSERT INTO d1_migrations (name) VALUES (?)").run(file);
   });
-  for (const file of pending) apply(file);
+  // IMMEDIATE: a second process opening the same file waits instead of applying twice.
+  for (const file of pending) apply.immediate(file);
   return pending;
 }

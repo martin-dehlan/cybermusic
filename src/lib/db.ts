@@ -78,7 +78,12 @@ async function createSqliteAdapter(): Promise<Db> {
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
 
-  migrateSqlite(sqlite);
+  try {
+    migrateSqlite(sqlite);
+  } catch (err) {
+    sqlite.close(); // getDb() retries on the next request; don't leak a handle each time
+    throw err;
+  }
 
   return {
     async first<T>(sql: string, ...params: unknown[]) {
