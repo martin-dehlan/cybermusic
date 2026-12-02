@@ -12,29 +12,47 @@ function newSessionId(): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/** Register a new session for `userId` (at sign-in) and return its id for the JWT. */
+/**
+ * Register a new session for `userId` (at sign-in) and return its id for the JWT. Also drops
+ * that user's expired rows, so repeated sign-ins don't pile up.
+ */
 export async function createSession(db: Db, userId: string): Promise<string> {
   const id = newSessionId();
-  await db.run("INSERT INTO auth_sessions (id, user_id, expires_at) VALUES (?, ?, ?)", id, userId, now() + SESSION_MAX_AGE_S);
+  const t = now();
+  await db.batch([
+    { sql: "DELETE FROM auth_sessions WHERE user_id = ? AND expires_at <= ?", params: [userId, t] },
+    { sql: "INSERT INTO auth_sessions (id, user_id, expires_at) VALUES (?, ?, ?)", params: [id, userId, t + SESSION_MAX_AGE_S] },
+  ]);
   return id;
 }
 
 /**
- * True if `sid` is a live session of `userId`. Slides the expiry while the session is used,
- * like Auth.js does for the JWT itself.
+ * Whether `sid` is a live session of `userId`: "live", "dead", or "unknown" when the lookup
+ * itself failed (D1 unavailable). Slides the expiry while the session is used, like Auth.js
+ * does for the JWT; a failed slide is logged, not fatal (the row is still valid).
  */
-export async function touchSession(db: Db, sid: string, userId: string): Promise<boolean> {
-  const row = await db.first<{ expires_at: number }>(
-    "SELECT expires_at FROM auth_sessions WHERE id = ? AND user_id = ?",
-    sid,
-    userId
-  );
-  const t = now();
-  if (!row || row.expires_at <= t) return false;
-  if (row.expires_at - t < SESSION_MAX_AGE_S - SESSION_REFRESH_S) {
-    await db.run("UPDATE auth_sessions SET expires_at = ? WHERE id = ?", t + SESSION_MAX_AGE_S, sid);
+export async function touchSession(db: Db, sid: string, userId: string): Promise<"live" | "dead" | "unknown"> {
+  let row: { expires_at: number } | undefined;
+  try {
+    row = await db.first<{ expires_at: number }>(
+      "SELECT expires_at FROM auth_sessions WHERE id = ? AND user_id = ?",
+      sid,
+      userId
+    );
+  } catch (err) {
+    console.error("[auth] session lookup failed", err);
+    return "unknown";
   }
-  return true;
+  const t = now();
+  if (!row || row.expires_at <= t) return "dead";
+  if (row.expires_at - t < SESSION_MAX_AGE_S - SESSION_REFRESH_S) {
+    try {
+      await db.run("UPDATE auth_sessions SET expires_at = ? WHERE id = ?", t + SESSION_MAX_AGE_S, sid);
+    } catch (err) {
+      console.error("[auth] session expiry refresh failed", err);
+    }
+  }
+  return "live";
 }
 
 /** End one session (sign-out). */

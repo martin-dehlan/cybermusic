@@ -8,6 +8,17 @@ import { rateLimit } from "@/lib/rate-limit";
 import { resolveOAuthUser, resolveWalletUser } from "./identities";
 import { SESSION_MAX_AGE_S, createSession, revokeSession, touchSession } from "./sessions";
 
+async function sessionState(sid: string, userId: string) {
+  let db;
+  try {
+    db = await getDb();
+  } catch (err) {
+    console.error("[auth] db unavailable for session check", err);
+    return "unknown" as const;
+  }
+  return touchSession(db, sid, userId);
+}
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
     GitHub({
@@ -65,12 +76,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       // (signed out, revoked, user deleted). Returning null clears the cookie.
       if (signingIn) {
         token.sid = await createSession(await getDb(), token.userId as string);
-      } else if (
-        typeof token.sid !== "string" ||
-        typeof token.userId !== "string" ||
-        !(await touchSession(await getDb(), token.sid, token.userId))
-      ) {
-        return null;
+      } else {
+        if (typeof token.sid !== "string" || typeof token.userId !== "string") return null;
+        // "unknown" = D1 unreachable: keep the session rather than sign everyone out for good.
+        // Revocation waits for D1, but so does every write a revoked cookie could attempt.
+        if ((await sessionState(token.sid, token.userId)) === "dead") return null;
       }
 
       if (trigger === "update" && token.userId) {

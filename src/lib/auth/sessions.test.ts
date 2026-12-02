@@ -25,9 +25,9 @@ describe("auth session registry", () => {
   it("a new session is live for its user only", async () => {
     const sid = await createSession(db, "u1");
     expect(sid).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(await touchSession(db, sid, "u1")).toBe(true);
-    expect(await touchSession(db, sid, "u2")).toBe(false);
-    expect(await touchSession(db, "unknown", "u1")).toBe(false);
+    expect(await touchSession(db, sid, "u1")).toBe("live");
+    expect(await touchSession(db, sid, "u2")).toBe("dead");
+    expect(await touchSession(db, "unknown", "u1")).toBe("dead");
   });
 
   it("session ids are unique", async () => {
@@ -39,8 +39,8 @@ describe("auth session registry", () => {
     const a = await createSession(db, "u1");
     const b = await createSession(db, "u1");
     await revokeSession(db, a);
-    expect(await touchSession(db, a, "u1")).toBe(false);
-    expect(await touchSession(db, b, "u1")).toBe(true);
+    expect(await touchSession(db, a, "u1")).toBe("dead");
+    expect(await touchSession(db, b, "u1")).toBe("live");
   });
 
   it("revokeUserSessions ends all sessions of one user", async () => {
@@ -48,23 +48,48 @@ describe("auth session registry", () => {
     const b = await createSession(db, "u1");
     const other = await createSession(db, "u2");
     expect(await revokeUserSessions(db, "u1")).toBe(2);
-    expect(await touchSession(db, a, "u1")).toBe(false);
-    expect(await touchSession(db, b, "u1")).toBe(false);
-    expect(await touchSession(db, other, "u2")).toBe(true);
+    expect(await touchSession(db, a, "u1")).toBe("dead");
+    expect(await touchSession(db, b, "u1")).toBe("dead");
+    expect(await touchSession(db, other, "u2")).toBe("live");
   });
 
   it("deleting the user deletes its sessions", async () => {
     const sid = await createSession(db, "u2");
     await db.run("DELETE FROM users WHERE id = 'u2'");
-    expect(await touchSession(db, sid, "u2")).toBe(false);
+    expect(await touchSession(db, sid, "u2")).toBe("dead");
   });
 
   it("an expired session is dead and pruned", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-01T00:00:00Z") });
     const sid = await createSession(db, "u1");
     vi.setSystemTime(new Date(Date.now() + (SESSION_MAX_AGE_S + 1) * 1000));
-    expect(await touchSession(db, sid, "u1")).toBe(false);
+    expect(await touchSession(db, sid, "u1")).toBe("dead");
     expect(await pruneExpiredSessions(db)).toBe(1);
+  });
+
+  it("a failing lookup is 'unknown', not 'dead'", async () => {
+    const broken: Db = { ...db, first: async () => { throw new Error("D1 down"); } };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await touchSession(broken, "any", "u1")).toBe("unknown");
+  });
+
+  it("a failing expiry refresh keeps the session live", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-01T00:00:00Z") });
+    const sid = await createSession(db, "u1");
+    vi.setSystemTime(new Date(Date.now() + (SESSION_REFRESH_S + 60) * 1000));
+    const broken: Db = { ...db, run: async () => { throw new Error("D1 write failed"); } };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await touchSession(broken, sid, "u1")).toBe("live");
+  });
+
+  it("a new sign-in drops the user's expired rows", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-01T00:00:00Z") });
+    const old = await createSession(db, "u1");
+    const other = await createSession(db, "u2");
+    vi.setSystemTime(new Date(Date.now() + (SESSION_MAX_AGE_S + 1) * 1000));
+    await createSession(db, "u1");
+    expect(await db.first("SELECT 1 FROM auth_sessions WHERE id = ?", old)).toBeUndefined();
+    expect(await db.first("SELECT 1 FROM auth_sessions WHERE id = ?", other)).toBeDefined();
   });
 
   it("slides the expiry at most once per refresh interval", async () => {
