@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { Component, useEffect, useId, useRef, useSyncExternalStore } from "react";
 import type { ConnectButton } from "@rainbow-me/rainbowkit";
 import type { Song, Track } from "@/types";
 import { slotStore, type SlotKind } from "./slots";
@@ -19,7 +19,28 @@ export function WalletRootMount() {
     () => slotStore.getSnapshot().length > 0,
     () => false
   );
-  return hasSlots ? <WalletRoot /> : null;
+  return hasSlots ? (
+    <WalletErrorBoundary>
+      <WalletRoot />
+    </WalletErrorBoundary>
+  ) : null;
+}
+
+/**
+ * The wallet is optional: if its chunk fails to load (stale tab after a redeploy) or a wallet
+ * SDK throws, only the wallet slots stay empty; the rest of the app keeps working.
+ */
+class WalletErrorBoundary extends Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.error("[wallet] wallet UI failed, continuing without it", error);
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
 }
 
 function WalletSlot({ kind, props, className }: { kind: SlotKind; props: object; className?: string }) {

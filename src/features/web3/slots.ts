@@ -28,7 +28,10 @@ export const slotStore = {
   getSnapshot: () => slots,
   getServerSnapshot: (): readonly Slot[] => [],
   set(slot: Slot) {
-    slots = [...slots.filter((s) => s.id !== slot.id), slot];
+    const prev = slots.find((s) => s.id === slot.id);
+    // Parents pass a fresh props object on every render: skip the emit when nothing changed.
+    if (prev && prev.kind === slot.kind && prev.el === slot.el && shallowEqual(prev.props, slot.props)) return;
+    slots = prev ? slots.map((s) => (s.id === slot.id ? slot : s)) : [...slots, slot];
     emit();
   },
   remove(id: string) {
@@ -36,3 +39,10 @@ export const slotStore = {
     emit();
   },
 };
+
+function shallowEqual(a: object, b: object): boolean {
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  return ka.every((k) => Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}

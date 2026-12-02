@@ -37,6 +37,7 @@ src/
     migrate-sqlite.ts  local migration runner (same history table as wrangler)
     api-auth.ts        requireUserId(): the session is the only source of identity
     cf-env.ts          Worker bindings via OpenNext (null on Node: dev, build, tests)
+    sentry.ts          server error reporting: logs to Workers logs (no Sentry SDK on the server)
     api-error.ts, api-validate.ts, rate-limit.ts, schemas.ts (shared primitives)
     testing/           test helpers (in-memory Db)
   components/          app shell (Navbar) and shared UI primitives (ui/)

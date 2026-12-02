@@ -125,9 +125,8 @@ async function alertOnce(db: Db, level: "warn" | "full", used: number, budget: n
   if (changes !== 1) return;
   const pct = Math.round((used / budget) * 100);
   const msg = `[storage] Pinata budget ${level === "full" ? "exhausted" : "at " + pct + "%"}: ${Math.round(used / MB)} of ${Math.round(budget / MB)} MB`;
-  console.warn(msg);
-  if (process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN)
-    Sentry.captureMessage(msg, { level: level === "full" ? "error" : "warning", tags: { alert: "storage-budget" } });
+  // Logs to Workers logs (src/lib/sentry.ts), at error level when the budget is exhausted.
+  Sentry.captureMessage(msg, { level: level === "full" ? "error" : "warning", tags: { alert: "storage-budget" } });
 }
 
 /** True when `url` points at a file this user uploaded through /api/uploads (of this kind). */

@@ -10,7 +10,7 @@ Never modify chainship resources. Figures checked against the live docs on 2026-
 | Workers requests | 100,000/day (Error 1027 beyond) | ~160–300/day | static assets don't count |
 | Workers CPU | 10 ms/request, "some built-in flexibility"; consistent overruns are terminated (1102) | p50 7–9 ms, p99 18–60 ms | prerendered shells + client fetch; measured: see `docs/architecture.md` |
 | Worker startup | 1 s for global scope | | keep the server bundle small (wallet UI client-only) |
-| Worker size | 64 MiB uncompressed (no compressed limit any more) | | ours: ~8 MB / 1.7 MB gzip |
+| Worker size | 64 MiB uncompressed (no compressed limit any more) | | ours: ~9 MB / 2.0 MB gzip (2026-12-02) |
 | Workers per account | 100 | 1 | preview + production = 2 |
 | Subrequests | 50/request; D1 queries count | | batch D1 queries (`db.batch` = 1) |
 | D1 | 5M rows read/day, 100k rows written/day, 10 DBs, 500 MB/DB, 5 GB total | none | batch counters and notifications; anonymous requests never write (SIWE nonces are stateless for this reason) |
