@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useApi } from "@/hooks/useApi";
 import { SongList } from "@/components/Song/SongList";
@@ -8,6 +8,7 @@ import { ChooseInstrument } from "@/components/SlotMachine/ChooseInstrument";
 import { SlotMachine } from "@/components/SlotMachine/SlotMachine";
 import { SongGridSkeleton } from "@/components/ui/Skeleton";
 import { INSTRUMENTS, GENRES } from "@/types";
+import { filterSongs } from "@/lib/song-filter";
 import type { Song, Instrument } from "@/types";
 
 export default function Discover() {
@@ -27,34 +28,13 @@ export default function Discover() {
     fetchSongs().then(setSongs).finally(() => setLoading(false));
   }, [fetchSongs]);
 
-  const filtered = useMemo(() => {
-    let result = songs;
-    if (search) {
-      const q = search.toLowerCase();
-      result = result.filter((s) => s.name.toLowerCase().includes(q));
-    }
-    if (filterInstrument) {
-      result = result.filter((s) =>
-        s.tracks?.some((t) => t.instrument === filterInstrument)
-      );
-    }
-    if (filterStatus) {
-      result = result.filter((s) => s.status === filterStatus);
-    }
-    if (filterGenre) {
-      result = result.filter((s) => s.genre === filterGenre);
-    }
-    if (sortBy === "tracks") {
-      result = [...result].sort(
-        (a, b) => (b.tracks?.length ?? 0) - (a.tracks?.length ?? 0)
-      );
-    } else if (sortBy === "plays") {
-      result = [...result].sort(
-        (a, b) => (b.plays ?? 0) - (a.plays ?? 0)
-      );
-    }
-    return result;
-  }, [songs, search, filterInstrument, filterStatus, filterGenre, sortBy]);
+  const filtered = filterSongs(songs, {
+    search,
+    instrument: filterInstrument,
+    status: filterStatus,
+    genre: filterGenre,
+    sortBy,
+  });
 
   if (!isLoggedIn) {
     return (
