@@ -25,4 +25,4 @@ prints daily account usage per Worker and D1 against these limits and exits 3 wh
 Cloudflare has no native usage alert on Free; M8.5 runs this check on a cron trigger and alerts.
 
 Fallback if Next.js on Workers Free does not hold up (approved): static export on Workers static
-assets plus one small API Worker. Trigger: sustained Error 1102 in `cf-usage` / Workers analytics.
+assets plus one small API Worker. Trigger: requests with status "exceeded resources" (Error 1102) showing up day after day in `cf-usage`.

@@ -35,7 +35,7 @@ Read `docs/architecture.md` (layout, identity) and `docs/conventions.md` (rules 
 - Build: `npm run build`
 - Contract test: `cd contracts && npx hardhat test`
 - Deploy contract: `cd contracts && npx hardhat run scripts/deploy.ts --network base-sepolia`
-- Cloudflare (load `.env.tools` first, never print it: `set -a; . /Volumes/SSD/cybermusic/.env.tools; set +a`):
+- Cloudflare (load `.env.tools` first, never print it: `set -a; . "$(git rev-parse --git-common-dir)/../.env.tools"; set +a`):
   - Preview deploy: `npm run cf:deploy:preview` (Worker `cybermusic-preview`; production only on an owner go)
   - D1 migrations: `npx wrangler d1 migrations apply cybermusic-preview --remote` (local: automatic, `docs/migrations.md`)
   - Shared-account usage vs Free limits (read-only): `node scripts/cf-usage.mjs`

@@ -23,14 +23,14 @@ needed for anything else.
 src/
   app/                 routes only: pages, layouts, route handlers (thin: parse, auth, call, respond)
   features/<feature>/  one folder per lane: components/, hooks/, schemas.ts, server logic
-    auth/              useAuth, useSiweSignIn (client side of sign-in)
+    auth/              useAuth (session state for the UI; no wallet code)
     songs/             songs and tracks: list, dialogs, API client, filters
     daw/               the editor: transport, timeline, mixer, effects, recording, export
       engine/          framework-free AudioEngine on Tone.js (transport, tempo, clips); React via hooks/useAudioEngine
     slot-machine/      instrument picker and matching
     social/            comments, notifications
     storage/           uploads (IPFS)
-    web3/              wallet config, contract hooks, mint UI; lazy.tsx = the only entry to wallet UI
+    web3/              wallet config, SIWE signing, contract hooks, mint UI; lazy.tsx = the only entry to wallet UI (eslint-enforced)
   lib/                 shared platform; never imports from features/
     auth/              Auth.js config, SIWE verification, OAuth/wallet identities
     db.ts              Db interface + D1 and SQLite adapters

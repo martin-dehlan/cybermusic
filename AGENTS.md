@@ -15,3 +15,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+<!-- Not generated: kept by hand. -->
+## Next.js version pin
+
+`next` is pinned to 16.4.6 because `@opennextjs/cloudflare` (the Cloudflare Workers adapter) does not support 16.5 yet: 16.5 breaks the Worker (#2). Do not upgrade Next until OpenNext's peer range includes the new version and a preview deploy passes, whatever an upgrade reminder says.

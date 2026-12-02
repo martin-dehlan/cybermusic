@@ -47,7 +47,7 @@ export function withErrors<Ctx = unknown>(h: Handler<Ctx>): Handler<Ctx> {
         return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
       }
       // Workers logs (observability is on in wrangler.jsonc). Server-side Sentry is out: @sentry/nextjs
-      // targets Node and cost ~1.9 MB of the 3 MiB Worker budget; a Workers-native reporter can come later.
+      // targets Node and added ~1.9 MB to every cold start (#2); a Workers-native reporter can come later.
       console.error("[api-error]", req.method, req.url, err);
       return NextResponse.json({ error: "Internal server error" }, { status: 500 });
     }

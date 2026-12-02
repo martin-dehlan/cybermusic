@@ -20,6 +20,30 @@ const eslintConfig = defineConfig([
     "contracts/artifacts/**",
     "contracts/cache/**",
   ]),
+  {
+    // Wallet code (wagmi, RainbowKit, wallet SDKs) must stay out of the server bundle: outside
+    // src/features/web3 it is reachable only through the client-only islands in
+    // @/features/web3/lazy (Worker cold-start CPU, #2).
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/features/web3/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["wagmi", "wagmi/*", "@rainbow-me/*", "@wagmi/*", "@walletconnect/*", "@metamask/*", "@reown/*"],
+              message: "Wallet code only inside src/features/web3; elsewhere use @/features/web3/lazy.",
+            },
+            {
+              group: ["@/features/web3/*", "!@/features/web3/lazy"],
+              message: "Import wallet UI only from @/features/web3/lazy (client-only islands).",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ]);
 
 export default eslintConfig;

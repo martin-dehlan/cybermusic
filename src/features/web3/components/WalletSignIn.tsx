@@ -2,7 +2,7 @@
 
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
-import { useSiweSignIn } from "@/features/auth/hooks/useSiweSignIn";
+import { useSiweSignIn } from "@/features/web3/hooks/useSiweSignIn";
 import { WalletProviders } from "./WalletProviders";
 
 function WalletSignInInner() {

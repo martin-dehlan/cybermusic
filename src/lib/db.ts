@@ -1,5 +1,5 @@
 import path from "node:path";
-import { cfEnv } from "./cf-env";
+import { cfEnv, isWorkerRuntime } from "./cf-env";
 import { migrateSqlite } from "./migrate-sqlite";
 
 export interface RunResult {
@@ -70,6 +70,8 @@ function d1Adapter(db: D1Database): Db {
 }
 
 async function createSqliteAdapter(): Promise<Db> {
+  // Fail closed: SQLite is for Node only (dev, build, tests), never a silent stand-in for D1.
+  if (isWorkerRuntime()) throw new Error("[db] SQLite adapter requested inside the Worker runtime");
   const { default: Database } = await import("better-sqlite3");
   const DB_PATH =
     process.env.CYBERMUSIC_DB_PATH ??

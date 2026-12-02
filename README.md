@@ -87,6 +87,8 @@ On Node (dev, build, tests) there is no Worker context and the SQLite adapter is
 set -a; . ./.env.tools; set +a      # CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (git-ignored, never print)
 npx wrangler d1 migrations apply cybermusic-preview --remote
 npm run cf:deploy:preview           # https://cybermusic-preview.cyb4rmusicclub.workers.dev
+# NEXT_PUBLIC_* (e.g. the WalletConnect project id) are inlined at build time: export them first,
+# or the build silently falls back (injected wallets only).
 npm run cf:preview                  # same build, run locally in workerd
 ```
 
