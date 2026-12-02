@@ -2,6 +2,9 @@ import type { Db } from "@/lib/db";
 import { HttpError } from "@/lib/api-error";
 import { Sentry } from "@/lib/sentry";
 import type { StorageUsage } from "../schemas";
+import { cidFromUrl } from "../gateway";
+
+export { cidFromUrl };
 
 const MB = 1024 * 1024;
 const DAY = 24 * 60 * 60;
@@ -125,12 +128,6 @@ async function alertOnce(db: Db, level: "warn" | "full", used: number, budget: n
   console.warn(msg);
   if (process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.SENTRY_DSN)
     Sentry.captureMessage(msg, { level: level === "full" ? "error" : "warning", tags: { alert: "storage-budget" } });
-}
-
-/** The cid inside an IPFS gateway URL or ipfs:// URI, or null. */
-export function cidFromUrl(url: string): string | null {
-  const m = /^ipfs:\/\/([^/?#]+)/.exec(url) ?? /\/ipfs\/([^/?#]+)/.exec(url);
-  return m ? m[1] : null;
 }
 
 /** True when `url` points at a file this user uploaded through /api/uploads (of this kind). */

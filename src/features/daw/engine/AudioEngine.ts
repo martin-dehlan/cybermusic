@@ -1,4 +1,5 @@
 import type * as ToneNS from "tone";
+import { loadWithFallback } from "@/features/storage/gateway";
 import {
   arrangementDuration,
   clampToSource,
@@ -246,8 +247,8 @@ export class AudioEngine {
     }
 
     const buffer = new this.Tone.ToneAudioBuffer();
-    const promise = buffer
-      .load(url)
+    // IPFS: configured gateway first, public fallbacks after it (#27).
+    const promise = loadWithFallback(url, (u) => buffer.load(u))
       .then(() => {
         if (this.disposed || this.released.delete(sourceId)) {
           buffer.dispose();

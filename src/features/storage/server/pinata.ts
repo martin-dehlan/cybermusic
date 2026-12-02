@@ -1,5 +1,6 @@
 import { HttpError } from "@/lib/api-error";
 import { mockPinata } from "./pinata-mock";
+import { playbackGateways } from "../gateway";
 
 /** A file as Pinata's v3 Files API describes it (only the fields we use). */
 export interface PinataFile {
@@ -37,12 +38,11 @@ export interface PinataClient {
 
 const SIGN_URL = "https://uploads.pinata.cloud/v3/files/sign";
 const FILES_URL = "https://api.pinata.cloud/v3/files/public";
-const DEFAULT_GATEWAY = "https://gateway.pinata.cloud";
 
 /** Upload file name for an upload id (also used to match the file when keyvalues are missing). */
 export const uploadFileName = (uploadId: string) => `cm-${uploadId}`;
 
-export function livePinata(jwt: string, gateway = DEFAULT_GATEWAY, fetchImpl: typeof fetch = fetch): PinataClient {
+export function livePinata(jwt: string, gateway = playbackGateways()[0], fetchImpl: typeof fetch = fetch): PinataClient {
   const auth = { Authorization: `Bearer ${jwt}` };
   return {
     mode: "live",
@@ -104,7 +104,7 @@ export function getPinataOrNull(origin: string): PinataClient | null {
  */
 export function getPinata(origin: string): PinataClient {
   const jwt = process.env.PINATA_JWT;
-  if (jwt) return livePinata(jwt, process.env.PINATA_GATEWAY_URL || DEFAULT_GATEWAY);
+  if (jwt) return livePinata(jwt, playbackGateways()[0]);
   if (mockAllowed()) return mockPinata(origin);
   throw new HttpError(503, "IPFS not configured");
 }
