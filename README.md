@@ -2,7 +2,7 @@
 
 Web3 music collaboration platform. Create songs with people around the world, then mint the result as an NFT.
 
-Originally built for an [ethglobal hackathon](https://github.com/xxceonxx/cybermusic). This is the v2 rewrite with a modern stack.
+Originally built for an ethglobal hackathon (March 2022). That version is frozen as the [`hackathon-2022`](https://github.com/martin-dehlan/cybermusic/tree/hackathon-2022) tag and branch. `main` is v2, a rewrite on a modern stack; the plan is in [#1](https://github.com/martin-dehlan/cybermusic/issues/1).
 
 ## How it works
 
@@ -114,3 +114,7 @@ done
 - Audio files → IPFS via Pinata (proxied through API route)
 - NFT minting → smart contract on Base (single wallet transaction)
 - Auth → dual: wallet (SIWE) or email/OAuth. Wallet can be connected later.
+
+## License
+
+[MIT](LICENSE)
