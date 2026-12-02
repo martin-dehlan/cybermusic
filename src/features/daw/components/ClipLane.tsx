@@ -72,8 +72,11 @@ export function ClipLane({
     if (!canvas || viewportWidth <= 0) return;
     const dpr = window.devicePixelRatio || 1;
     const height = TRACK_HEIGHT;
-    canvas.width = Math.round(viewportWidth * dpr);
-    canvas.height = Math.round(height * dpr);
+    const w = Math.round(viewportWidth * dpr);
+    const h = Math.round(height * dpr);
+    // Assigning width/height reallocates the canvas: only do it when the size changes.
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -170,16 +173,12 @@ export function ClipLane({
                   style={{ width: HANDLE_PX }}
                   title="Trim start"
                   onPointerDown={(e) => startDrag(e, clip, "trim-start")}
-                  onPointerMove={onPointerMove}
-                  onPointerUp={onPointerUp}
                 />
                 <div
                   className="absolute right-0 top-0 bottom-0 cursor-ew-resize"
                   style={{ width: HANDLE_PX }}
                   title="Trim end"
                   onPointerDown={(e) => startDrag(e, clip, "trim-end")}
-                  onPointerMove={onPointerMove}
-                  onPointerUp={onPointerUp}
                 />
               </>
             )}

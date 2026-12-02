@@ -96,7 +96,11 @@ export function DAW({
   const timelineDuration = engineState.duration || duration;
 
   const onLoadError = useCallback(() => toast("Could not load a track's audio", "error"), [toast]);
-  const { clips, setTrackClips, newClipId, sourcesVersion } = useArrangement(engine, tracks, onLoadError);
+  const { clips, setTrackClips, newClipId, sourcesVersion, failed, retry } = useArrangement(
+    engine,
+    tracks,
+    onLoadError
+  );
 
   // ------------------------------------------------------------------ geometry
   const tempo = engineState.bpm;
@@ -132,8 +136,10 @@ export function DAW({
       const el = scrollRef.current;
       const x = anchorX ?? (el ? el.clientWidth / 2 : 0);
       const left = el?.scrollLeft ?? 0;
+      const clamped = clampZoom(next);
+      if (clamped === pxPerSecond) return; // at a zoom limit: nothing to anchor
       zoomAnchorRef.current = { seconds: (left + x) / pxPerSecond, x };
-      setUserPxPerSecond(clampZoom(next));
+      setUserPxPerSecond(clamped);
     },
     [pxPerSecond]
   );
@@ -334,6 +340,22 @@ export function DAW({
     [pxPerSecond]
   );
 
+  // Scroll position drives canvas redraws: update it at most once per frame.
+  const scrollFrameRef = useRef(0);
+  const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (scrollFrameRef.current) return;
+    scrollFrameRef.current = requestAnimationFrame(() => {
+      scrollFrameRef.current = 0;
+      setScrollLeft(el.scrollLeft);
+    });
+  }, []);
+  useEffect(() => () => cancelAnimationFrame(scrollFrameRef.current), []);
+
+  /** Ends an in-progress scrub (pointer listeners on document). */
+  const endScrubRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => endScrubRef.current?.(), []);
+
   /** Click or drag on the ruler or empty lane space scrubs the playhead. */
   const handleSeekPointerDown = useCallback(
     (e: React.PointerEvent) => {
@@ -344,14 +366,22 @@ export function DAW({
       if (playing) engine?.pause();
       seekTo(secondsAtPointer(e.clientX));
 
+      endScrubRef.current?.();
       const onMove = (ev: PointerEvent) => seekTo(secondsAtPointer(ev.clientX));
-      const onUp = () => {
+      const detach = () => {
         document.removeEventListener("pointermove", onMove);
         document.removeEventListener("pointerup", onUp);
+        document.removeEventListener("pointercancel", onUp);
+        endScrubRef.current = null;
+      };
+      const onUp = () => {
+        detach();
         if (wasPlayingRef.current) void engine?.play();
       };
       document.addEventListener("pointermove", onMove);
       document.addEventListener("pointerup", onUp);
+      document.addEventListener("pointercancel", onUp);
+      endScrubRef.current = detach;
     },
     [playing, engine, seekTo, secondsAtPointer]
   );
@@ -552,7 +582,7 @@ export function DAW({
       <div
         ref={scrollRef}
         className="relative overflow-x-auto overflow-y-hidden"
-        onScroll={(e) => setScrollLeft(e.currentTarget.scrollLeft)}
+        onScroll={handleScroll}
       >
         <div ref={contentRef} className="relative" style={{ width: contentWidth }}>
           <TimelineRuler
@@ -609,7 +639,19 @@ export function DAW({
                 onDragFileLeave={() => setDragOverTrackId(null)}
               >
                 {track.ipfsUrl &&
-                  (trackClips ? (
+                  (failed.has(trackKey) ? (
+                    <div className="absolute inset-0">
+                      <div className="sticky left-0 flex w-fit items-center gap-2 pl-44 pt-12 text-xs text-red-400">
+                        Couldn&apos;t load this track&apos;s audio.
+                        <button
+                          className="rounded bg-zinc-800 px-2 py-0.5 text-zinc-200 hover:bg-zinc-700"
+                          onClick={retry}
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    </div>
+                  ) : trackClips ? (
                     <ClipLane
                       clips={trackClips}
                       engine={engine}
