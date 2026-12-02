@@ -30,13 +30,29 @@ description = "Resend API key"
 regex = '''\b(re_[A-Za-z0-9]{8,}_[A-Za-z0-9]{16,})\b'''
 keywords = ["re_"]
 
-# EVM private keys (testnet deployer / mint signer, M5): 32-byte hex next to a key-ish name.
-# Transaction hashes and CIDs have no such name next to them.
+# EVM private keys (testnet deployer / mint signer, M5).
+# 1) 32-byte hex assigned to a key-like name (env files, JSON, TS constants).
+#    Transaction hashes and CIDs have no such name next to them.
 [[rules]]
-id = "evm-private-key"
+id = "evm-private-key-assigned"
 description = "EVM private key assigned to a key-like name"
-regex = '''(?i)(?:private[_-]?key|deployer[_-]?key|signer[_-]?key|mnemonic)["']?\s*[:=]\s*["']?(?:0x)?[0-9a-f]{64}\b'''
-keywords = ["key", "mnemonic"]
+regex = '''(?i)(?:private[_-]?key|deployer[_-]?key|signer[_-]?key|\bpk)["']?\s*[:=]\s*["']?(?:0x)?[0-9a-f]{64}\b'''
+keywords = ["key", "pk"]
+
+# 2) 32-byte hex passed to the usual key consumers: viem privateKeyToAccount(), ethers Wallet(),
+#    hardhat network accounts: [...].
+[[rules]]
+id = "evm-private-key-in-code"
+description = "EVM private key passed to a wallet/account constructor"
+regex = '''(?i)(?:privateKeyToAccount\(|Wallet\(|accounts\s*:\s*\[)\s*["'`](?:0x)?[0-9a-f]{64}["'`]'''
+keywords = ["privatekeytoaccount", "wallet(", "accounts"]
+
+# 3) BIP-39 mnemonic: 12-24 lowercase words assigned to mnemonic/seed.
+[[rules]]
+id = "bip39-mnemonic"
+description = "Wallet mnemonic / seed phrase"
+regex = '''(?i)(?:mnemonic|seed[_-]?phrase)["']?\s*[:=]\s*["'`]?((?:[a-z]{3,8}\s+){11,23}[a-z]{3,8})["'`]?'''
+keywords = ["mnemonic", "seed"]
 
 # Allowlist: narrow paths and exact regexes only, each with a reason.
 # *.example files are scanned on purpose: they are the env files that are tracked, and their

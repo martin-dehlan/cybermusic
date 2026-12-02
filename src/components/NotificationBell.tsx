@@ -28,8 +28,10 @@ export function NotificationBell() {
         const res = await fetch("/api/notifications", {
           headers: { "x-user-id": userId },
         });
+        if (!res.ok) return;
+        const data = await res.json();
         if (cancelled) return;
-        if (res.ok) setNotifications(await res.json());
+        setNotifications(data);
         setNow(Date.now());
       } catch (err) {
         console.warn("[notifications] fetch failed", err);
