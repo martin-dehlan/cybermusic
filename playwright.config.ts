@@ -1,10 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
-import path from "node:path";
-import { E2E_AUTH_SECRET } from "./e2e/auth";
+import { E2E_AUTH_SECRET, E2E_DB_PATH } from "./e2e/auth";
 
 const PORT = process.env.PLAYWRIGHT_PORT ?? "3100";
 const baseURL = `http://localhost:${PORT}`;
-const TEST_DB_PATH = path.resolve(process.cwd(), "db", "e2e-test.sqlite");
+const TEST_DB_PATH = E2E_DB_PATH;
 
 export default defineConfig({
   testDir: "./e2e",

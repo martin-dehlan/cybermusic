@@ -1,3 +1,6 @@
+import Database from "better-sqlite3";
+import { randomBytes } from "node:crypto";
+import path from "node:path";
 import { encode } from "next-auth/jwt";
 
 /**
@@ -6,7 +9,27 @@ import { encode } from "next-auth/jwt";
  */
 export const E2E_AUTH_SECRET = "e2e-only-auth-secret-not-used-outside-playwright";
 
+/** The e2e server's SQLite file (playwright.config.ts passes it as CYBERMUSIC_DB_PATH). */
+export const E2E_DB_PATH = path.resolve(process.cwd(), "db", "e2e-test.sqlite");
+
 const COOKIE = "authjs.session-token"; // http://localhost: no __Secure- prefix
+
+/**
+ * Register a session row the way sign-in does (every JWT needs a live auth_sessions row)
+ * and return its id. Creates the user if the test made it up.
+ */
+function registerSession(userId: string): string {
+  const db = new Database(E2E_DB_PATH);
+  try {
+    db.pragma("busy_timeout = 5000");
+    db.prepare("INSERT OR IGNORE INTO users (id, name, auth_provider) VALUES (?, 'E2E', 'email')").run(userId);
+    const sid = randomBytes(32).toString("base64url");
+    db.prepare("INSERT INTO auth_sessions (id, user_id, expires_at) VALUES (?, ?, unixepoch() + 3600)").run(sid, userId);
+    return sid;
+  } finally {
+    db.close();
+  }
+}
 
 /** Request headers carrying a real Auth.js session for `userId` (the way a browser would). */
 export async function sessionHeaders(
@@ -14,7 +37,7 @@ export async function sessionHeaders(
   extra: Record<string, string> = {}
 ): Promise<Record<string, string>> {
   const token = await encode({
-    token: { sub: userId, userId, name: "E2E" },
+    token: { sub: userId, userId, name: "E2E", sid: registerSession(userId) },
     secret: E2E_AUTH_SECRET,
     salt: COOKIE,
   });

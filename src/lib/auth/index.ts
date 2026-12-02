@@ -6,6 +6,7 @@ import { siweProofSchema } from "./schemas";
 import { expectedSiweSite, verifySiweProof } from "./siwe";
 import { rateLimit } from "@/lib/rate-limit";
 import { resolveOAuthUser, resolveWalletUser } from "./identities";
+import { SESSION_MAX_AGE_S, createSession, keepsToken, revokeSession, sessionState } from "./sessions";
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
@@ -47,6 +48,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   ],
   callbacks: {
     async jwt({ token, user, account, trigger }) {
+      const signingIn = !!user;
       if (account && (account.type === "oauth" || account.type === "oidc")) {
         // JWT sessions without an adapter: Auth.js gives OAuth users a random id on every
         // login. Map the provider account to a stable app user instead.
@@ -58,6 +60,18 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.userId = user.id;
         token.address = (user as { address?: string }).address;
       }
+
+      // Every JWT is tied to a row in auth_sessions; without a live row it is dead
+      // (signed out, revoked, user deleted). Returning null clears the cookie.
+      if (signingIn) {
+        token.sid = await createSession(await getDb(), token.userId as string);
+      } else {
+        if (typeof token.sid !== "string" || typeof token.userId !== "string") return null;
+        // "unknown" = D1 unreachable: keep the session rather than sign everyone out for good.
+        // Revocation waits for D1, but so does every write a revoked cookie could attempt.
+        if (!keepsToken(await sessionState(getDb, token.sid, token.userId))) return null;
+      }
+
       if (trigger === "update" && token.userId) {
         // e.g. after linking a wallet: re-read what the session shows.
         const db = await getDb();
@@ -77,6 +91,13 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   },
   session: {
     strategy: "jwt",
+    maxAge: SESSION_MAX_AGE_S,
+  },
+  events: {
+    async signOut(message) {
+      const sid = "token" in message ? message.token?.sid : undefined;
+      if (typeof sid === "string") await revokeSession(await getDb(), sid);
+    },
   },
   secret: process.env.NEXTAUTH_SECRET,
 });
