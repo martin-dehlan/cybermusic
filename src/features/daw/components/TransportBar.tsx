@@ -1,11 +1,14 @@
 "use client";
 
+import { formatBarsBeats, secondsToBarsBeats, type TimeSignature } from "../engine/timing";
+
 interface TransportBarProps {
   playing: boolean;
   canPlay: boolean;
   currentTime: number;
   timelineDuration: number;
   bpm: number;
+  timeSignature: TimeSignature;
   looping: boolean;
   masterVolume: number;
   uploading: boolean;
@@ -30,6 +33,7 @@ export function TransportBar({
   currentTime,
   timelineDuration,
   bpm,
+  timeSignature,
   looping,
   masterVolume,
   uploading,
@@ -100,8 +104,15 @@ export function TransportBar({
         <span className="text-zinc-500">{formatTime(timelineDuration)}</span>
       </div>
 
+      <span
+        className="font-mono text-xs tabular-nums text-zinc-300 bg-black/30 px-2.5 py-1.5 rounded-lg border border-zinc-800/50 hidden md:block"
+        title="Bar.Beat.Sixteenth"
+      >
+        {formatBarsBeats(secondsToBarsBeats(currentTime, bpm, timeSignature))}
+      </span>
+
       <span className="font-mono text-xs text-orange-400/70 bg-black/30 px-2.5 py-1.5 rounded-lg border border-zinc-800/50 hidden sm:block">
-        {bpm} BPM
+        {bpm} BPM · {timeSignature.numerator}/{timeSignature.denominator}
       </span>
 
       <div className="flex-1" />
