@@ -9,7 +9,7 @@ Web3 music collaboration platform — users create songs, add instrument tracks 
 - **Hosting**: Cloudflare Pages + Workers
 - **Database**: Cloudflare D1 (SQLite)
 - **On-Chain**: Solidity ERC-1155 on Base (Hardhat) — only for NFT minting
-- **Storage**: IPFS via Pinata (uploads proxied through API route)
+- **Storage**: IPFS via Pinata (browser uploads straight to Pinata with signed URLs from the API, `docs/storage.md`)
 
 ## Architecture
 Hybrid: off-chain collaboration (D1), on-chain ownership (NFT mint only).
@@ -54,7 +54,7 @@ After every change, run in this order:
 - Project docs: `docs/` (architecture, conventions, free tier, migrations)
 
 ## Don't
-- NEVER store Pinata API key in frontend code — always proxy through API route
+- NEVER store Pinata API key in frontend code — the API signs short-lived upload URLs (`/api/uploads`); file bytes never pass through the Worker
 - NEVER put collaboration logic on-chain — only NFT minting goes on-chain
 - NEVER require a wallet for non-NFT features — collaboration must work without wallet
 - NEVER use wallet address as primary user ID — use Auth.js session UUID

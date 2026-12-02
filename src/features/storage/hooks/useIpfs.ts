@@ -1,10 +1,61 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { baseMime, uploadProblem, type UploadKind, type UploadResult, type UploadTicket } from "../schemas";
 
-interface UploadResult {
-  cid: string;
-  url: string;
+export type { UploadResult };
+
+function kindFor(mime: string): UploadKind | null {
+  if (mime.startsWith("audio/")) return "audio";
+  if (mime.startsWith("image/")) return "image";
+  if (mime === "application/json") return "metadata";
+  return null;
+}
+
+async function errorMessage(res: Response, fallback: string): Promise<string> {
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  return body.error || `${fallback} (${res.status})`;
+}
+
+/**
+ * Upload to IPFS without the file passing through our server:
+ * 1. ask the API for a short-lived signed URL, 2. POST the file straight to Pinata,
+ * 3. report the Pinata file id so the API can check and record it.
+ */
+export async function uploadToIpfs(file: Blob): Promise<UploadResult> {
+  const mimeType = baseMime(file.type);
+  const kind = kindFor(mimeType);
+  if (!kind) throw new Error(`Unsupported file type: ${file.type || "unknown"}`);
+  const problem = uploadProblem(kind, mimeType, file.size);
+  if (problem) throw new Error(problem);
+
+  const signRes = await fetch("/api/uploads", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind, mimeType, size: file.size }),
+  });
+  if (!signRes.ok) throw new Error(await errorMessage(signRes, "Could not start upload"));
+  const ticket = (await signRes.json()) as UploadTicket;
+
+  // Send the plain type (no codec parameters): the signed URL allows exact types only.
+  const body = new FormData();
+  const name = file instanceof File ? file.name : "upload";
+  body.append("file", new File([file], name, { type: mimeType }));
+  for (const [k, v] of Object.entries(ticket.fields)) body.append(k, v);
+
+  const putRes = await fetch(ticket.url, { method: "POST", body });
+  if (!putRes.ok) throw new Error(await errorMessage(putRes, "Upload failed"));
+  const uploaded = (await putRes.json()) as { data?: { id?: string } };
+  const fileId = uploaded.data?.id;
+  if (!fileId) throw new Error("Upload failed: no file id returned");
+
+  const doneRes = await fetch(`/api/uploads/${ticket.uploadId}/complete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fileId }),
+  });
+  if (!doneRes.ok) throw new Error(await errorMessage(doneRes, "Could not finish upload"));
+  return (await doneRes.json()) as UploadResult;
 }
 
 export function useIpfs() {
@@ -13,29 +64,19 @@ export function useIpfs() {
   const uploadFile = useCallback(async (file: File | Blob): Promise<UploadResult> => {
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-
-      const res = await fetch("/api/ipfs", {
-        method: "POST",
-        body: formData,
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || `IPFS upload failed (${res.status})`);
-      }
-      return res.json();
+      return await uploadToIpfs(file);
     } finally {
       setUploading(false);
     }
   }, []);
 
-  const uploadJson = useCallback(async (data: unknown): Promise<UploadResult> => {
-    const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
-    const file = new File([blob], "metadata.json", { type: "application/json" });
-    return uploadFile(file);
-  }, [uploadFile]);
+  const uploadJson = useCallback(
+    async (data: unknown): Promise<UploadResult> => {
+      const file = new File([JSON.stringify(data)], "metadata.json", { type: "application/json" });
+      return uploadFile(file);
+    },
+    [uploadFile]
+  );
 
   return { uploading, uploadFile, uploadJson };
 }

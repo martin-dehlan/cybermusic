@@ -103,7 +103,7 @@ npx wrangler d1 migrations apply cybermusic --remote
 **Hybrid: off-chain collaboration, on-chain ownership.**
 
 - Song/track creation, slot machine matching → instant, free (SQLite/D1)
-- Audio files → IPFS via Pinata (proxied through API route)
+- Audio files → IPFS via Pinata, uploaded straight from the browser with signed URLs (`docs/storage.md`)
 - NFT minting → smart contract on Base (single wallet transaction)
 - Auth → dual: wallet (SIWE) or email/OAuth. Wallet can be connected later.
 
