@@ -104,7 +104,8 @@ Pinata (`DELETE /v3/files/public/:id`) and its `uploads` row is deleted, which f
   unpinned.
 - **Sweep:** when a user signs a new upload, up to 5 of their unreferenced uploads are
   released first. These are failed unpins (retried here) and uploads that were never
-  used and are older than 15 minutes. That frees their quota.
+  used and are older than 15 minutes. That frees their quota. NFT metadata uploads are never
+  swept, because a token's `tokenURI` may be their only reference.
 - **Minted songs are frozen:** `PATCH` refuses (409) any change to `status`, `ipfs_url`,
   `image` or `meta_url`, and `DELETE` refuses (400). Their files are never unpinned.
 - **Never fails the delete:** if Pinata fails or isn't configured, the delete still goes

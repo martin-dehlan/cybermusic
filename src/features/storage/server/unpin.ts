@@ -114,10 +114,13 @@ export async function sweepUserUploads(
   const rows = await db.all<{ cid: string }>(
     `SELECT DISTINCT u.cid FROM uploads u
      WHERE u.user_id = ? AND u.status = 'complete' AND u.cid IS NOT NULL
+       -- NFT metadata can be referenced on-chain only (tokenURI): never collected by the sweep.
+       AND u.kind <> 'metadata'
        AND (u.attached_at IS NOT NULL OR u.completed_at <= ?)
        AND NOT EXISTS (SELECT 1 FROM tracks t WHERE instr(t.ipfs_url, u.cid) > 0)
        AND NOT EXISTS (SELECT 1 FROM songs s
                        WHERE instr(s.ipfs_url, u.cid) > 0 OR instr(s.image, u.cid) > 0 OR instr(s.meta_url, u.cid) > 0)
+     ORDER BY u.completed_at
      LIMIT ?`,
     userId,
     now - SETTLE_SECONDS,

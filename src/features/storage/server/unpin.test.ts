@@ -126,6 +126,15 @@ describe("delete = unpin", () => {
     expect(await db.all("SELECT cid FROM uploads WHERE user_id = 'alice'")).toEqual([{ cid: used.cid }]);
   });
 
+  it("the sweep never collects NFT metadata (it may live only in a tokenURI)", async () => {
+    const t = await createUpload(db, pinata, "alice", { kind: "metadata", mimeType: "application/json", size: 2 }, NOW);
+    const claims = await verifyMockToken(new URL(t.url).searchParams.get("t")!, NOW);
+    const f = await mockReceive(claims!, new Blob(["{}"], { type: "application/json" }));
+    const meta = await completeUpload(db, pinata, "alice", t.uploadId, f.id, NOW);
+    expect((await sweepUserUploads(db, pinata, "alice", LATER)).unpinned).toEqual([]);
+    expect(mockFileByCid(meta.cid)).not.toBeNull();
+  });
+
   it("signing a new upload sweeps the user's unused uploads first (frees quota)", async () => {
     await upload("alice", 1, 1000);
     expect((await userUsage(db, "alice", LATER)).usedBytes).toBe(1000);
