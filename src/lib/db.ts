@@ -1,4 +1,5 @@
 import path from "node:path";
+import { cfEnv } from "./cf-env";
 import { migrateSqlite } from "./migrate-sqlite";
 
 export interface RunResult {
@@ -33,13 +34,12 @@ interface D1Database {
 let sqliteSingleton: Db | null = null;
 
 async function getCfBinding(): Promise<D1Database | null> {
-  try {
-    const mod = await import("@cloudflare/next-on-pages");
-    const env = mod.getOptionalRequestContext()?.env as { DB?: D1Database } | undefined;
-    return env?.DB ?? null;
-  } catch {
-    return null;
-  }
+  const env = await cfEnv();
+  if (!env) return null; // Node (dev, build, tests): local SQLite
+  const db = env.DB as D1Database | undefined;
+  // In the Worker there is no SQLite to fall back to: a missing binding is a config error.
+  if (!db) throw new Error("[db] D1 binding DB is missing from the Worker config");
+  return db;
 }
 
 function d1Adapter(db: D1Database): Db {

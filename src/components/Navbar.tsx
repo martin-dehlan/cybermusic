@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ConnectButton } from "@rainbow-me/rainbowkit";
+import { WalletButton } from "@/features/web3/lazy";
 import { signOut } from "next-auth/react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { NotificationBell } from "@/features/social/components/NotificationBell";
@@ -46,7 +46,7 @@ export function Navbar() {
 
         <div className="flex items-center gap-3">
           <NotificationBell />
-          <ConnectButton
+          <WalletButton
             showBalance={false}
             chainStatus="icon"
             accountStatus={isLoggedIn ? "avatar" : "full"}

@@ -80,3 +80,6 @@ db/*.sqlite-wal
 # Supabase CLI state (not used here; keeps scripts/check_secrets.sh generic)
 supabase/.temp/
 supabase/.branches/
+
+# OpenNext / Cloudflare build output
+/.open-next/

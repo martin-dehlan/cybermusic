@@ -1,15 +1,13 @@
 "use client";
 
 import { signIn } from "next-auth/react";
-import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { useSiweSignIn } from "@/features/auth/hooks/useSiweSignIn";
+import { WalletSignIn } from "@/features/web3/lazy";
 
 export default function LoginPage() {
-  const { isLoggedIn, isLoading, hasWallet } = useAuth();
-  const { signInWithWallet, pending, error, canSign } = useSiweSignIn();
+  const { isLoggedIn, isLoading } = useAuth();
   const router = useRouter();
 
   // Redirect if already logged in
@@ -32,24 +30,7 @@ export default function LoginPage() {
           <p className="text-xs text-zinc-500 mb-3 text-center">
             Connect your wallet, then sign a message to log in
           </p>
-          <div className="flex flex-col items-center gap-3">
-            <ConnectButton label="Connect Wallet" />
-            {hasWallet && (
-              <button
-                type="button"
-                onClick={() => signInWithWallet()}
-                disabled={pending || !canSign}
-                className="w-full py-2.5 bg-white text-black rounded-lg text-sm font-medium hover:bg-zinc-200 transition disabled:opacity-50"
-              >
-                {pending ? "Check your wallet…" : "Sign in with wallet"}
-              </button>
-            )}
-            {error && (
-              <p role="alert" className="text-xs text-red-400 text-center">
-                {error}
-              </p>
-            )}
-          </div>
+          <WalletSignIn />
         </div>
 
         <div className="flex items-center gap-3 text-zinc-600 text-xs">

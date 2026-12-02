@@ -25,7 +25,7 @@ Wallet is **optional** — you can collaborate without one. Only the NFT mint st
 | Database | SQLite (local) / Cloudflare D1 (production) |
 | Storage | IPFS via Pinata |
 | Smart Contract | Solidity ERC-1155, Hardhat, Base chain |
-| Hosting | Cloudflare Pages |
+| Hosting | Cloudflare Workers Free via OpenNext (`*.workers.dev`) |
 
 ## Setup
 
@@ -77,20 +77,20 @@ docs/               — architecture, conventions, free-tier budget, migrations 
 Async `Db` interface in `src/lib/db.ts` with two adapters:
 
 - **Local dev / tests** → `better-sqlite3` at `db/cybermusic.sqlite` (pending migrations run on first access, see `docs/migrations.md`)
-- **Cloudflare Pages** → D1 binding `DB` (wired via `wrangler.toml`)
+- **Cloudflare Worker** → D1 binding `DB` (`wrangler.jsonc`), read through OpenNext's `getCloudflareContext` (`src/lib/cf-env.ts`)
 
-Runtime picks D1 if `getRequestContext().env.DB` is available, else falls back to sqlite.
+On Node (dev, build, tests) there is no Worker context and the SQLite adapter is used. Inside the Worker a missing `DB` binding is an error, never a silent fallback.
 
-### D1 setup (production)
+### Cloudflare preview
 
 ```bash
-# Create the D1 database
-npx wrangler d1 create cybermusic
-# Copy the returned database_id into wrangler.toml
-
-# Apply pending migrations (tracked in d1_migrations)
-npx wrangler d1 migrations apply cybermusic --remote
+set -a; . ./.env.tools; set +a      # CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (git-ignored, never print)
+npx wrangler d1 migrations apply cybermusic-preview --remote
+npm run cf:deploy:preview           # https://cybermusic-preview.cyb4rmusicclub.workers.dev
+npm run cf:preview                  # same build, run locally in workerd
 ```
+
+Production gets its own Worker and D1 in M8, deployed only on an owner go.
 
 ## Testing
 

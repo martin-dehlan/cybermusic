@@ -1,6 +1,7 @@
 /** Anything with request headers: NextRequest, or the plain Request Auth.js hands to authorize(). */
 type RequestLike = Pick<Request, "headers">;
 import { TooMany } from "./api-error";
+import { cfEnv } from "./cf-env";
 
 type Bucket = { count: number; resetAt: number };
 
@@ -19,16 +20,11 @@ function clientKey(req: RequestLike): string {
   return "unknown";
 }
 
+// Only used when a RATE_LIMIT_KV binding is configured. None is on Workers Free: KV allows
+// 1k writes/day per account, and this writes once per request. #6 replaces it.
 async function getKvBinding(): Promise<KvNamespace | null> {
-  try {
-    const mod = await import("@cloudflare/next-on-pages");
-    const env = mod.getOptionalRequestContext()?.env as
-      | { RATE_LIMIT_KV?: KvNamespace }
-      | undefined;
-    return env?.RATE_LIMIT_KV ?? null;
-  } catch {
-    return null;
-  }
+  const env = await cfEnv();
+  return (env?.RATE_LIMIT_KV as KvNamespace | undefined) ?? null;
 }
 
 export interface RateLimitOptions {

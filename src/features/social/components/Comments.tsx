@@ -23,11 +23,16 @@ export function Comments({ songId }: CommentsProps) {
   const [comments, setComments] = useState<Comment[]>([]);
   const [body, setBody] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Clock for relative times, set when comments load (Date.now() during render is impure).
+  const [now, setNow] = useState(0);
 
   const fetchComments = useCallback(() => {
     fetch(`/api/songs/${songId}/comments`)
       .then((r) => r.json())
-      .then(setComments)
+      .then((list) => {
+        setComments(list);
+        setNow(Date.now());
+      })
       .catch(() => {});
   }, [songId]);
 
@@ -66,7 +71,7 @@ export function Comments({ songId }: CommentsProps) {
       : "Anonymous");
 
   const timeAgo = (ts: number) => {
-    const diff = Math.floor(Date.now() / 1000) - ts;
+    const diff = Math.max(0, Math.floor(now / 1000) - ts);
     if (diff < 60) return "just now";
     if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
     if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;

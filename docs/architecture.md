@@ -8,7 +8,7 @@ Cybermusic v2: a free DAW-style tool for making songs together, with publishing 
 | Layer | Choice |
 |---|---|
 | App | Next.js 16 (App Router), React 19, TypeScript, Tailwind 4 |
-| Hosting | Cloudflare Workers Free on `*.workers.dev` via the OpenNext adapter (#2). Today the code still uses `@cloudflare/next-on-pages` |
+| Hosting | Cloudflare Workers Free on `*.workers.dev` via the OpenNext adapter (`@opennextjs/cloudflare`, #2). Preview Worker `cybermusic-preview` |
 | Data | Cloudflare D1 in production, SQLite (better-sqlite3) locally and in tests |
 | Auth | Auth.js v5, JWT sessions. Today: wallet (SIWE) and GitHub. Planned: Google (#10), email one-time code (#61) |
 | Audio files | IPFS via Pinata Free, uploaded straight from the browser with signed URLs (`docs/storage.md`) |
@@ -30,13 +30,14 @@ src/
     slot-machine/      instrument picker and matching
     social/            comments, notifications
     storage/           uploads (IPFS)
-    web3/              wallet config, contract hooks, mint UI
+    web3/              wallet config, contract hooks, mint UI; lazy.tsx = the only entry to wallet UI
   lib/                 shared platform; never imports from features/
     auth/              Auth.js config, SIWE verification, OAuth/wallet identities
     db.ts              Db interface + D1 and SQLite adapters
     migrate-sqlite.ts  local migration runner (same history table as wrangler)
     api-auth.ts        requireUserId(): the session is the only source of identity
-    api-error.ts, api-validate.ts, rate-limit.ts, sentry.ts, schemas.ts (shared primitives)
+    cf-env.ts          Worker bindings via OpenNext (null on Node: dev, build, tests)
+    api-error.ts, api-validate.ts, rate-limit.ts, schemas.ts (shared primitives)
     testing/           test helpers (in-memory Db)
   components/          app shell (Navbar) and shared UI primitives (ui/)
   types/               shared domain types and constants (INSTRUMENTS)
@@ -49,6 +50,16 @@ docs/                  this folder
 Dependency direction: `app → features → lib`. A feature may import another feature's
 public hooks or components when it must (e.g. many use `features/auth/hooks/useAuth`), but
 never its server internals. `lib` imports nothing from `features` or `app`.
+
+## Server bundle and CPU (Workers Free)
+
+Measured in the M0.1 spike (#2): prerendered pages cost 2–7 ms CPU, warm API routes 5–20 ms,
+a server-rendered dynamic page 20–40 ms, cold starts 150–480 ms; Free allows 10 ms per request
+with some per-isolate flexibility. So:
+- Wallet UI (wagmi, RainbowKit, WalletConnect, MetaMask SDK) renders in the browser only, through
+  `features/web3/lazy.tsx`. Putting it back on the server cost ~4 MB of bundle.
+- No server-side Sentry (`@sentry/nextjs` targets Node); errors go to Workers logs.
+- Pages should be prerendered shells that fetch on the client; avoid per-request server rendering.
 
 ## Identity
 
