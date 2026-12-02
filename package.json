@@ -20,12 +20,9 @@
   },
   "dependencies": {
     "@cloudflare/next-on-pages": "^1.13.16",
-    "@metamask/connect-evm": "^0.9.1",
-    "@metamask/sdk": "^0.34.0",
-    "@rainbow-me/rainbowkit": "^2.2.10",
+    "@rainbow-me/rainbowkit": "2.2.10",
     "@sentry/nextjs": "^10.49.0",
     "@tanstack/react-query": "^5.96.2",
-    "@walletconnect/ethereum-provider": "^2.23.9",
     "better-sqlite3": "^12.8.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -40,7 +37,7 @@
     "tone": "^15.1.22",
     "uuid": "^13.0.0",
     "viem": "^2.47.10",
-    "wagmi": "^3.6.1",
+    "wagmi": "^2.19.5",
     "wavesurfer-multitrack": "^0.4.12",
     "wavesurfer.js": "^7.12.5",
     "zod": "^4.3.6"
@@ -60,5 +57,13 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.5"
+  },
+  "overrides": {
+    "@cloudflare/next-on-pages": {
+      "next": "$next"
+    },
+    "valtio": {
+      "use-sync-external-store": "^1.4.0"
+    }
   }
 }
