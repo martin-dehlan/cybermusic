@@ -3,9 +3,8 @@
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useAccount } from "wagmi";
 import { useSiweSignIn } from "@/features/web3/hooks/useSiweSignIn";
-import { WalletProviders } from "./WalletProviders";
 
-function WalletSignInInner() {
+export function WalletSignInInner() {
   const { isConnected } = useAccount();
   const { signInWithWallet, pending, error, canSign } = useSiweSignIn();
   return (
@@ -27,13 +26,5 @@ function WalletSignInInner() {
         </p>
       )}
     </div>
-  );
-}
-
-export default function WalletSignIn() {
-  return (
-    <WalletProviders>
-      <WalletSignInInner />
-    </WalletProviders>
   );
 }

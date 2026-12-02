@@ -1,17 +1,47 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import type { ConnectButton } from "@rainbow-me/rainbowkit";
+import type { Song, Track } from "@/types";
+import { slotStore, type SlotKind } from "./slots";
 
-// The only entry points to wallet UI. `ssr: false` keeps wagmi, RainbowKit and the wallet SDKs
-// out of the server bundle: they render in the browser only.
-const placeholder = () => <div className="h-10" aria-hidden />;
+// The only entry points to wallet UI outside src/features/web3 (eslint-enforced). Each export
+// renders an empty placeholder (also on the server); the one WalletRoot fills it in the browser.
+// `import type` above is erased, so no wallet code reaches the server bundle.
 
-export const WalletButton = dynamic(() => import("./components/WalletButton"), {
-  ssr: false,
-  loading: placeholder,
-});
-export const WalletSignIn = dynamic(() => import("./components/WalletSignIn"), {
-  ssr: false,
-  loading: placeholder,
-});
-export const MintPanel = dynamic(() => import("./components/MintPanel"), { ssr: false });
+const WalletRoot = dynamic(() => import("./components/WalletRoot"), { ssr: false });
+
+/** Mount once, in the root providers: loads the wallet bundle as soon as a slot exists. */
+export function WalletRootMount() {
+  const hasSlots = useSyncExternalStore(
+    slotStore.subscribe,
+    () => slotStore.getSnapshot().length > 0,
+    () => false
+  );
+  return hasSlots ? <WalletRoot /> : null;
+}
+
+function WalletSlot({ kind, props, className }: { kind: SlotKind; props: object; className?: string }) {
+  const id = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ref.current) slotStore.set({ id, kind, el: ref.current, props });
+  }, [id, kind, props]);
+  useEffect(() => () => slotStore.remove(id), [id]);
+  return <div ref={ref} className={className} />;
+}
+
+export function WalletButton(props: React.ComponentProps<typeof ConnectButton>) {
+  return <WalletSlot kind="button" props={props} className="min-h-10 min-w-10" />;
+}
+
+export function WalletSignIn() {
+  return <WalletSlot kind="sign-in" props={EMPTY} className="min-h-10" />;
+}
+
+export function MintPanel(props: { song: Song; tracks: Track[] }) {
+  return <WalletSlot kind="mint" props={props} />;
+}
+
+const EMPTY = {};
