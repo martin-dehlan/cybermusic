@@ -3,14 +3,16 @@
 import { useCallback, useState } from "react";
 import { signIn, useSession } from "next-auth/react";
 import { SiweMessage } from "siwe";
-import { useAccount, useSignMessage } from "wagmi";
+import { useAccount, useSignMessage, useSwitchChain } from "wagmi";
+import { baseSepolia } from "wagmi/chains";
+import { SIWE_CHAIN_IDS, SIWE_STATEMENTS, type SiwePurpose } from "@/lib/siwe-shared";
 
-/** Build a SIWE message for this site around a fresh server nonce and sign it. */
+/** Build a SIWE message for this site and purpose around a fresh server nonce and sign it. */
 export async function signSiweProof(
   address: `0x${string}`,
   chainId: number,
   signMessageAsync: (args: { message: string }) => Promise<string>,
-  statement: string
+  purpose: SiwePurpose
 ) {
   const res = await fetch("/api/auth/siwe", { cache: "no-store" });
   if (!res.ok) throw new Error("Could not start wallet sign-in");
@@ -19,7 +21,7 @@ export async function signSiweProof(
   const message = new SiweMessage({
     domain: window.location.host,
     address,
-    statement,
+    statement: SIWE_STATEMENTS[purpose],
     uri: window.location.origin,
     version: "1",
     chainId,
@@ -35,6 +37,7 @@ export async function signSiweProof(
 export function useSiweSignIn() {
   const { address, chainId } = useAccount();
   const { signMessageAsync } = useSignMessage();
+  const { switchChainAsync } = useSwitchChain();
   const { update } = useSession();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,15 +47,15 @@ export function useSiweSignIn() {
     setPending(true);
     setError(null);
     try {
-      const proof = await signSiweProof(
-        address,
-        chainId,
-        signMessageAsync,
-        "Sign in to Cybermusic."
-      );
+      let signChainId = chainId;
+      if (!(SIWE_CHAIN_IDS as readonly number[]).includes(chainId)) {
+        await switchChainAsync({ chainId: baseSepolia.id });
+        signChainId = baseSepolia.id;
+      }
+      const proof = await signSiweProof(address, signChainId, signMessageAsync, "sign-in");
       const result = await signIn("siwe", { ...proof, redirect: false });
       if (!result || result.error) {
-        setError("Wallet sign-in failed. Check the network (Base Sepolia) and try again.");
+        setError("Wallet sign-in failed. Please try again.");
         return false;
       }
       await update();
@@ -64,7 +67,7 @@ export function useSiweSignIn() {
     } finally {
       setPending(false);
     }
-  }, [address, chainId, signMessageAsync, update]);
+  }, [address, chainId, signMessageAsync, switchChainAsync, update]);
 
   return { signInWithWallet, pending, error, canSign: !!address && !!chainId };
 }

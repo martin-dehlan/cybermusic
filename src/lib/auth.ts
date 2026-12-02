@@ -1,10 +1,10 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
-import { v4 as uuidv4 } from "uuid";
 import { getDb } from "./db";
 import { siweProofSchema } from "./schemas";
 import { expectedSiweDomain, verifySiweProof } from "./siwe";
+import { resolveOAuthUser, resolveWalletUser } from "./identities";
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
@@ -24,24 +24,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         if (!proof.success) return null;
 
         const db = await getDb();
-        const address = await verifySiweProof(db, proof.data, expectedSiweDomain(request.url));
+        const address = await verifySiweProof(db, proof.data, expectedSiweDomain(request.url), "sign-in");
         if (!address) return null;
 
-        let user = await db.first<{ id: string; name: string | null }>(
-          "SELECT id, name FROM users WHERE address = ?",
-          address
-        );
-
-        if (!user) {
-          const id = uuidv4();
-          await db.run(
-            "INSERT INTO users (id, address, auth_provider) VALUES (?, ?, 'siwe')",
-            id,
-            address
-          );
-          user = { id, name: null };
-        }
-
+        const user = await resolveWalletUser(db, address);
         return {
           id: user.id,
           name: user.name ?? address.slice(0, 6) + "..." + address.slice(-4),
@@ -53,10 +39,23 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     // password for any address and was removed in M0.4 (#5).
   ],
   callbacks: {
-    async jwt({ token, user }) {
-      if (user) {
+    async jwt({ token, user, account, trigger }) {
+      if (account && (account.type === "oauth" || account.type === "oidc")) {
+        // JWT sessions without an adapter: Auth.js gives OAuth users a random id on every
+        // login. Map the provider account to a stable app user instead.
+        const db = await getDb();
+        token.userId = await resolveOAuthUser(db, account.provider, account.providerAccountId, user?.name);
+        const row = await db.first<{ address: string | null }>("SELECT address FROM users WHERE id = ?", token.userId);
+        token.address = row?.address ?? undefined;
+      } else if (user) {
         token.userId = user.id;
         token.address = (user as { address?: string }).address;
+      }
+      if (trigger === "update" && token.userId) {
+        // e.g. after linking a wallet: re-read what the session shows.
+        const db = await getDb();
+        const row = await db.first<{ address: string | null }>("SELECT address FROM users WHERE id = ?", token.userId);
+        token.address = row?.address ?? undefined;
       }
       return token;
     },
