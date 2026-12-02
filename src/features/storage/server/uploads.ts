@@ -1,6 +1,6 @@
 import type { Db } from "@/lib/db";
 import { BadRequest, Conflict, Forbidden, HttpError, NotFound } from "@/lib/api-error";
-import { UPLOAD_KINDS, type CreateUploadInput, type UploadResult, type UploadTicket } from "../schemas";
+import { UPLOAD_KINDS, baseMime, type CreateUploadInput, type UploadKind, type UploadResult, type UploadTicket } from "../schemas";
 import { uploadFileName, type PinataClient } from "./pinata";
 
 /** How long a signed upload URL stays valid. Enough for a 25 MB upload on a slow line. */
@@ -84,6 +84,9 @@ export async function completeUpload(
   const boundToThisUpload = file.keyvalues?.upload === uploadId || file.name === uploadFileName(uploadId);
   if (!boundToThisUpload) throw Forbidden("File does not belong to this upload");
   if (!(file.size > 0) || file.size > row.max_bytes) throw BadRequest("File size not allowed");
+  // Pinata enforced the type at upload; check again, it is cheap and the gateway serves this type.
+  const allowed = UPLOAD_KINDS[row.kind as UploadKind]?.mimeTypes as readonly string[] | undefined;
+  if (!allowed?.includes(baseMime(file.mime_type ?? ""))) throw BadRequest("File type not allowed");
 
   // Guarded update: a concurrent complete or another upload claiming the same file loses.
   try {

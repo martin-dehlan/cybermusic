@@ -97,6 +97,13 @@ describe("storage uploads (Pinata mock)", () => {
     expect(await status(completeUpload(db, pinata, "alice", t.uploadId, "other-file", NOW))).toBe(409);
   });
 
+  it("re-checks the type Pinata reports", async () => {
+    const t = await createUpload(db, pinata, "alice", { kind: "audio", mimeType: "audio/webm", size: 10 }, NOW);
+    const f = await browserUpload(t.url, audio(10));
+    const lying: PinataClient = { ...pinata, getFile: async () => ({ ...f, mime_type: "text/html" }) };
+    expect(await status(completeUpload(db, lying, "alice", t.uploadId, f.id, NOW))).toBe(400);
+  });
+
   it("rejects unknown files and late completions", async () => {
     const t = await createUpload(db, pinata, "alice", { kind: "audio", mimeType: "audio/webm", size: 10 }, NOW);
     expect(await status(completeUpload(db, pinata, "alice", t.uploadId, "nope", NOW))).toBe(400);
