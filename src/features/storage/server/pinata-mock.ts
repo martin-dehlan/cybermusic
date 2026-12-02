@@ -124,6 +124,8 @@ export async function mockReceive(claims: MockToken, file: Blob): Promise<Pinata
   const bytes = new Uint8Array(await file.arrayBuffer());
   const cid = await rawCid(bytes);
   const id = crypto.randomUUID();
+  // Same bytes again: a new file record (as Pinata does), but keep one copy of the bytes.
+  const existing = mockFileByCid(cid);
   const stored: StoredFile = {
     id,
     cid,
@@ -131,12 +133,14 @@ export async function mockReceive(claims: MockToken, file: Blob): Promise<Pinata
     mime_type: mime,
     name: `cm-${claims.u}`,
     keyvalues: { upload: claims.u },
-    bytes,
+    bytes: existing?.bytes ?? bytes,
     createdAt: Date.now(),
   };
   store.files.set(id, stored);
-  store.byCid.set(cid, id);
-  store.totalBytes += bytes.byteLength;
+  if (!existing) {
+    store.byCid.set(cid, id);
+    store.totalBytes += bytes.byteLength;
+  }
   return publicView(stored);
 }
 

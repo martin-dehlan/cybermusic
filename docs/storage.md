@@ -17,7 +17,7 @@ browser                         API (Worker)                          Pinata
    │ ◀────────────────────────────────────────── {data: {id, cid, …}}
    │ POST /api/uploads/:id/complete {fileId}
    │ ──────────────────────────▶ GET /v3/files/public/:fileId ──────▶ file + keyvalues
-   │                             checks: owner, keyvalue upload == id, size ≤ cap
+   │                             checks: owner, keyvalue upload == id, size ≤ cap, type in kind list
    │                             uploads row → complete (cid, size, file_id)
    │ ◀── {cid, url, size}
 ```

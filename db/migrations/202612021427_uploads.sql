@@ -4,10 +4,10 @@
 CREATE TABLE IF NOT EXISTS uploads (
   id TEXT PRIMARY KEY,                                   -- random UUID, bound into the signed URL
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL,                                    -- audio | image | metadata
-  mime_type TEXT NOT NULL,                               -- the one type the URL allows
+  kind TEXT NOT NULL CHECK (kind IN ('audio', 'image', 'metadata')),
+  mime_type TEXT NOT NULL,                               -- type the client declared (URL allows the kind's list)
   max_bytes INTEGER NOT NULL,                            -- the size cap the URL allows
-  status TEXT NOT NULL DEFAULT 'pending',                -- pending | complete
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'complete')),
   file_id TEXT UNIQUE,                                   -- Pinata file id, once complete
   cid TEXT,
   size INTEGER,                                          -- bytes Pinata reports

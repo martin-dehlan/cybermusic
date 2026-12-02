@@ -12,6 +12,7 @@ import {
   signMockToken,
   verifyMockToken,
   mockFileByCid,
+  mockStore,
 } from "./pinata-mock";
 import { completeUpload, createUpload, UPLOAD_URL_TTL_SECONDS } from "./uploads";
 
@@ -102,6 +103,34 @@ describe("storage uploads (Pinata mock)", () => {
     const f = await browserUpload(t.url, audio(10));
     const lying: PinataClient = { ...pinata, getFile: async () => ({ ...f, mime_type: "text/html" }) };
     expect(await status(completeUpload(db, lying, "alice", t.uploadId, f.id, NOW))).toBe(400);
+  });
+
+  it("re-checks the size Pinata reports", async () => {
+    const t = await createUpload(db, pinata, "alice", { kind: "audio", mimeType: "audio/webm", size: 10 }, NOW);
+    const f = await browserUpload(t.url, audio(10));
+    const big: PinataClient = { ...pinata, getFile: async () => ({ ...f, size: UPLOAD_KINDS.audio.maxBytes + 1 }) };
+    expect(await status(completeUpload(db, big, "alice", t.uploadId, f.id, NOW))).toBe(400);
+    const empty: PinataClient = { ...pinata, getFile: async () => ({ ...f, size: 0 }) };
+    expect(await status(completeUpload(db, empty, "alice", t.uploadId, f.id, NOW))).toBe(400);
+  });
+
+  it("falls back to the file name when Pinata drops the keyvalues", async () => {
+    const t = await createUpload(db, pinata, "alice", { kind: "audio", mimeType: "audio/webm", size: 10 }, NOW);
+    const f = await browserUpload(t.url, audio(10));
+    const renamed: PinataClient = { ...pinata, getFile: async () => ({ ...f, keyvalues: null, name: "other" }) };
+    expect(await status(completeUpload(db, renamed, "alice", t.uploadId, f.id, NOW))).toBe(403);
+    const named: PinataClient = { ...pinata, getFile: async () => ({ ...f, keyvalues: null }) };
+    await expect(completeUpload(db, named, "alice", t.uploadId, f.id, NOW)).resolves.toMatchObject({ cid: f.cid });
+  });
+
+  it("stores the same bytes once in the mock", async () => {
+    const t1 = await createUpload(db, pinata, "alice", { kind: "audio", mimeType: "audio/webm", size: 10 }, NOW);
+    const t2 = await createUpload(db, pinata, "bob", { kind: "audio", mimeType: "audio/webm", size: 10 }, NOW);
+    const a = await browserUpload(t1.url, audio(10));
+    const b = await browserUpload(t2.url, audio(10));
+    expect(b.cid).toBe(a.cid);
+    expect(b.id).not.toBe(a.id);
+    expect(mockStore().totalBytes).toBe(10);
   });
 
   it("rejects unknown files and late completions", async () => {
