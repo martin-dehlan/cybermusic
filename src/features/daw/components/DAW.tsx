@@ -6,6 +6,7 @@ import { useApi } from "@/features/songs/hooks/useApi";
 import { useIpfs } from "@/features/storage/hooks/useIpfs";
 import { useRecorder } from "@/features/daw/hooks/useRecorder";
 import { useMetronome } from "@/features/daw/hooks/useMetronome";
+import { useAudioEngine, useEngineState } from "@/features/daw/hooks/useAudioEngine";
 import { useToast } from "@/components/ui/Toast";
 import { TrackEffects, DEFAULT_EFFECTS, type EffectValues } from "./TrackEffects";
 import { TransportBar } from "./TransportBar";
@@ -43,7 +44,6 @@ export function DAW({
   onTrackDeleted,
 }: DAWProps) {
   const [trackStates, setTrackStates] = useState<Map<number, TrackState>>(new Map());
-  const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [, setIsReady] = useState(false);
   const [dragOverTrackId, setDragOverTrackId] = useState<number | null>(null);
@@ -74,18 +74,11 @@ export function DAW({
   const { stopMetronome } = useMetronome();
   const { toast } = useToast();
 
-  const getAudioDuration = useCallback(() => {
-    let maxDur = 0;
-    trackStates.forEach((ts) => {
-      if (ts.wavesurfer) {
-        const d = ts.wavesurfer.getDuration();
-        if (d > maxDur) maxDur = d;
-      }
-    });
-    return maxDur || duration;
-  }, [trackStates, duration]);
-
-  const timelineDuration = getAudioDuration();
+  // Playback runs on the audio engine; wavesurfer only draws waveforms.
+  const { engine, failed: engineFailed } = useAudioEngine();
+  const engineState = useEngineState(engine);
+  const playing = engineState.status === "playing";
+  const timelineDuration = engineState.duration || duration;
 
   const initWaveSurfer = useCallback(
     (trackId: number, container: HTMLDivElement | null, ipfsUrl: string, instrument: string) => {
@@ -181,6 +174,90 @@ export function DAW({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tracksKey]);
 
+  // Each uploaded track is one clip spanning its whole file (timeline editing comes in M2.2).
+  const engineTracksRef = useRef<{ engine: typeof engine; urls: Map<string, string> }>({
+    engine: null,
+    urls: new Map(),
+  });
+  useEffect(() => {
+    if (!engine) return;
+    if (engineTracksRef.current.engine !== engine) {
+      engineTracksRef.current = { engine, urls: new Map() };
+    }
+    const known = engineTracksRef.current.urls;
+    const wanted = new Map<string, string>();
+    tracks.forEach((t) => {
+      if (t.ipfsUrl) wanted.set(String(t.id), t.ipfsUrl);
+    });
+
+    known.forEach((_, key) => {
+      if (!wanted.has(key)) {
+        engine.removeTrack(key);
+        known.delete(key);
+      }
+    });
+    wanted.forEach((url, key) => {
+      if (known.get(key) === url) return;
+      known.set(key, url);
+      engine
+        .loadSource(url, url)
+        .then((length) => {
+          // Skip if the track changed or went away while this file was loading.
+          if (known.get(key) !== url || length <= 0) return;
+          engine.setClips(key, [
+            { id: `track-${key}`, sourceId: url, start: 0, offset: 0, duration: length },
+          ]);
+        })
+        .catch(() => {
+          if (known.get(key) === url) known.delete(key);
+          toast("Could not load a track's audio", "error");
+        });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, tracksKey]);
+
+  useEffect(() => {
+    if (engineFailed) toast("Audio engine failed to load. Reload the page to try again.", "error");
+  }, [engineFailed, toast]);
+
+  // Channel strips follow trackStates; strips of tracks that went away are removed.
+  const mixedTracksRef = useRef<{ engine: typeof engine; ids: Set<string> }>({
+    engine: null,
+    ids: new Set(),
+  });
+  useEffect(() => {
+    if (!engine) return;
+    if (mixedTracksRef.current.engine !== engine) {
+      mixedTracksRef.current = { engine, ids: new Set() };
+    }
+    const ids = new Set([...trackStates.keys()].map(String));
+    mixedTracksRef.current.ids.forEach((id) => {
+      if (!ids.has(id)) engine.removeTrack(id);
+    });
+    mixedTracksRef.current.ids = ids;
+    trackStates.forEach((ts, id) =>
+      engine.setTrackMix(String(id), {
+        volume: ts.volume,
+        pan: ts.pan,
+        muted: ts.muted,
+        solo: ts.solo,
+      })
+    );
+  }, [engine, trackStates]);
+
+  useEffect(() => {
+    engine?.setMasterVolume(masterVolume);
+  }, [engine, masterVolume]);
+
+  useEffect(() => {
+    engine?.setTempo(bpm);
+  }, [engine, bpm]);
+
+  useEffect(() => {
+    if (!engine) return;
+    engine.setLoop(looping && timelineDuration > 0 ? { start: 0, end: timelineDuration } : null);
+  }, [engine, looping, timelineDuration]);
+
   useEffect(() => {
     const surfers = wavesurferRefs.current;
     return () => {
@@ -196,92 +273,83 @@ export function DAW({
     if (playheadHitRef.current) playheadHitRef.current.style.left = `calc(${pct}% - 8px)`;
   }, []);
 
-  const tickPlayback = useCallback(() => {
-    const first = Array.from(trackStates.values()).find((ts) => ts.wavesurfer);
-    if (first?.wavesurfer) {
-      const t = first.wavesurfer.getCurrentTime();
+  const syncWaveforms = useCallback((t: number) => {
+    wavesurferRefs.current.forEach((ws) => {
+      const d = ws.getDuration();
+      if (d > 0) ws.setTime(Math.min(t, d));
+    });
+  }, []);
+
+  const showPosition = useCallback(
+    (t: number) => {
       currentTimeRef.current = t;
+      setCurrentTime(t);
+      syncWaveforms(t);
+      updatePlayheadDOM(timelineDuration > 0 ? (t / timelineDuration) * 100 : 0);
+    },
+    [syncWaveforms, timelineDuration, updatePlayheadDOM]
+  );
 
-      if (timelineDuration > 0) updatePlayheadDOM((t / timelineDuration) * 100);
+  const tickPlayback = useCallback(() => {
+    if (!engine) return;
+    const t = engine.getPosition();
+    currentTimeRef.current = t;
+    if (timelineDuration > 0) updatePlayheadDOM((t / timelineDuration) * 100);
 
-      const now = performance.now();
-      if (now - lastStateUpdateRef.current > 100) {
-        lastStateUpdateRef.current = now;
-        setCurrentTime(t);
-      }
-
-      if (timelineDuration > 0 && t >= timelineDuration) {
-        if (looping) {
-          trackStates.forEach((ts) => {
-            if (!ts.wavesurfer) return;
-            ts.wavesurfer.seekTo(0);
-            ts.wavesurfer.play();
-          });
-          currentTimeRef.current = 0;
-          setCurrentTime(0);
-          updatePlayheadDOM(0);
-        } else {
-          setPlaying(false);
-          setCurrentTime(t);
-          return;
-        }
-      }
+    const now = performance.now();
+    if (now - lastStateUpdateRef.current > 100) {
+      lastStateUpdateRef.current = now;
+      setCurrentTime(t);
+      syncWaveforms(t);
     }
     animFrameRef.current = requestAnimationFrame(tickPlayback);
-  }, [trackStates, looping, timelineDuration, updatePlayheadDOM]);
+  }, [engine, timelineDuration, updatePlayheadDOM, syncWaveforms]);
 
   useEffect(() => {
     if (playing) {
       animFrameRef.current = requestAnimationFrame(tickPlayback);
     } else {
       cancelAnimationFrame(animFrameRef.current);
+      // Settle the display where the engine stopped (pause, end of song).
+      if (engine) showPosition(engine.getPosition());
     }
     return () => cancelAnimationFrame(animFrameRef.current);
-  }, [playing, tickPlayback]);
+    // showPosition is intentionally not a dependency: only play state changes settle it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, tickPlayback, engine]);
 
-  const playAll = useCallback(() => {
-    const hasSolo = Array.from(trackStates.values()).some((ts) => ts.solo);
-    trackStates.forEach((ts) => {
-      if (!ts.wavesurfer) return;
-      const shouldPlay = hasSolo ? ts.solo : !ts.muted;
-      ts.wavesurfer.setVolume(shouldPlay ? ts.volume * masterVolume : 0);
-      ts.wavesurfer.play();
-    });
-    setPlaying(true);
+  const playAll = useCallback(async () => {
+    if (!engine) return;
+    try {
+      await engine.play();
+    } catch {
+      toast("Audio could not start", "error");
+      return;
+    }
     if (!hasCountedPlayRef.current) {
       hasCountedPlayRef.current = true;
       fetch(`/api/songs/${songId}/play`, { method: "POST" }).catch(() => {});
     }
-  }, [trackStates, masterVolume, songId]);
+  }, [engine, songId, toast]);
 
   const pauseAll = useCallback(() => {
-    trackStates.forEach((ts) => ts.wavesurfer?.pause());
-    setPlaying(false);
-  }, [trackStates]);
+    engine?.pause();
+  }, [engine]);
 
   const stopAll = useCallback(() => {
-    trackStates.forEach((ts) => ts.wavesurfer?.stop());
-    setPlaying(false);
-    currentTimeRef.current = 0;
-    setCurrentTime(0);
-    updatePlayheadDOM(0);
+    engine?.stop();
+    showPosition(0);
     stopMetronome();
-  }, [trackStates, stopMetronome, updatePlayheadDOM]);
+  }, [engine, stopMetronome, showPosition]);
 
   const seekAll = useCallback(
     (progress: number) => {
       const clamped = Math.max(0, Math.min(1, progress));
       const targetTime = clamped * timelineDuration;
-      trackStates.forEach((ts) => {
-        if (!ts.wavesurfer) return;
-        const audioDur = ts.wavesurfer.getDuration();
-        if (audioDur > 0) ts.wavesurfer.seekTo(Math.min(1, targetTime / audioDur));
-      });
-      currentTimeRef.current = targetTime;
-      setCurrentTime(targetTime);
-      updatePlayheadDOM(clamped * 100);
+      engine?.seek(targetTime);
+      showPosition(targetTime);
     },
-    [trackStates, timelineDuration, updatePlayheadDOM]
+    [engine, timelineDuration, showPosition]
   );
 
   const uploadedCount = tracks.filter((t) => t.ipfsUrl).length;
@@ -339,58 +407,29 @@ export function DAW({
     (e: React.MouseEvent) => {
       e.preventDefault();
       wasPlayingRef.current = playing;
-      if (playing) trackStates.forEach((ts) => ts.wavesurfer?.pause());
+      if (playing) engine?.pause();
       seekAll(getProgressFromEvent(e));
 
       const onMove = (ev: MouseEvent) => seekAll(getProgressFromEvent(ev));
       const onUp = () => {
         document.removeEventListener("mousemove", onMove);
         document.removeEventListener("mouseup", onUp);
-        if (wasPlayingRef.current) {
-          trackStates.forEach((ts) => ts.wavesurfer?.play());
-          setPlaying(true);
-        }
+        if (wasPlayingRef.current) void engine?.play();
       };
       document.addEventListener("mousemove", onMove);
       document.addEventListener("mouseup", onUp);
     },
-    [playing, trackStates, seekAll, getProgressFromEvent]
+    [playing, engine, seekAll, getProgressFromEvent]
   );
 
-  const updateTrackState = useCallback(
-    (trackId: number, update: Partial<TrackState>) => {
-      setTrackStates((prev) => {
-        const next = new Map(prev);
-        const existing = next.get(trackId);
-        if (existing) {
-          const updated = { ...existing, ...update };
-          if (updated.wavesurfer) {
-            const hasSolo =
-              Array.from(next.values()).some((ts) => ts.track.id !== trackId && ts.solo) ||
-              updated.solo;
-            if (hasSolo) {
-              updated.wavesurfer.setVolume(updated.solo ? updated.volume * masterVolume : 0);
-            } else {
-              updated.wavesurfer.setVolume(updated.muted ? 0 : updated.volume * masterVolume);
-            }
-          }
-          next.set(trackId, updated);
-        }
-        return next;
-      });
-    },
-    [masterVolume]
-  );
-
-  useEffect(() => {
-    const hasSolo = Array.from(trackStates.values()).some((ts) => ts.solo);
-    trackStates.forEach((ts) => {
-      if (!ts.wavesurfer) return;
-      const shouldPlay = hasSolo ? ts.solo : !ts.muted;
-      ts.wavesurfer.setVolume(shouldPlay ? ts.volume * masterVolume : 0);
+  const updateTrackState = useCallback((trackId: number, update: Partial<TrackState>) => {
+    setTrackStates((prev) => {
+      const next = new Map(prev);
+      const existing = next.get(trackId);
+      if (existing) next.set(trackId, { ...existing, ...update });
+      return next;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [masterVolume]);
+  }, []);
 
   const handleRecord = useCallback(
     async (trackId: number) => {
@@ -474,10 +513,11 @@ export function DAW({
     <div className="bg-[#0c0c0e] rounded-xl overflow-hidden border border-zinc-800/50 shadow-2xl select-none">
       <TransportBar
         playing={playing}
-        canPlay={uploadedCount > 0}
+        canPlay={uploadedCount > 0 && engine !== null}
         currentTime={currentTime}
         timelineDuration={timelineDuration}
         bpm={bpm}
+        timeSignature={engineState.timeSignature}
         looping={looping}
         masterVolume={masterVolume}
         uploading={uploading}
