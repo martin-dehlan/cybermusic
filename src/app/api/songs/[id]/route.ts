@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { requireUserId } from "@/lib/api-auth";
 import { getDb, toCamel, toCamelAll } from "@/lib/db";
 import { withErrors, BadRequest, Forbidden, NotFound } from "@/lib/api-error";
@@ -28,7 +28,7 @@ export const GET = withErrors<Ctx>(async (_req, { params }) => {
 
 export const DELETE = withErrors<Ctx>(async (req, { params }) => {
   const { id } = await params;
-  const userId = await requireUserId(req as NextRequest);
+  const userId = await requireUserId();
 
   const db = await getDb();
   const song = await db.first<{ creator_id: string; status: string }>(
@@ -50,7 +50,7 @@ export const DELETE = withErrors<Ctx>(async (req, { params }) => {
 
 export const PATCH = withErrors<Ctx>(async (req, { params }) => {
   const { id } = await params;
-  const userId = await requireUserId(req as NextRequest);
+  const userId = await requireUserId();
 
   const db = await getDb();
   const song = await db.first<{ creator_id: string }>(

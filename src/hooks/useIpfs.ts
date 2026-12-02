@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { useAuth } from "./useAuth";
 
 interface UploadResult {
   cid: string;
@@ -10,7 +9,6 @@ interface UploadResult {
 
 export function useIpfs() {
   const [uploading, setUploading] = useState(false);
-  const { userId } = useAuth();
 
   const uploadFile = useCallback(async (file: File | Blob): Promise<UploadResult> => {
     setUploading(true);
@@ -20,7 +18,6 @@ export function useIpfs() {
 
       const res = await fetch("/api/ipfs", {
         method: "POST",
-        headers: userId ? { "x-user-id": userId } : {},
         body: formData,
       });
 
@@ -32,7 +29,7 @@ export function useIpfs() {
     } finally {
       setUploading(false);
     }
-  }, [userId]);
+  }, []);
 
   const uploadJson = useCallback(async (data: unknown): Promise<UploadResult> => {
     const blob = new Blob([JSON.stringify(data)], { type: "application/json" });

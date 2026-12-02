@@ -12,7 +12,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const PUT = withErrors<Ctx>(async (req, { params }) => {
   await rateLimit(req as NextRequest, { limit: 30, windowMs: 60_000, scope: "track:upload" });
   const { id } = await params;
-  const userId = await requireUserId(req as NextRequest);
+  const userId = await requireUserId();
   const { ipfsUrl } = await parseJson(req, uploadTrackSchema);
 
   const db = await getDb();

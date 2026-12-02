@@ -1,9 +1,10 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
-import { SiweMessage } from "siwe";
 import { v4 as uuidv4 } from "uuid";
 import { getDb } from "./db";
+import { siweProofSchema } from "./schemas";
+import { expectedSiweDomain, verifySiweProof } from "./siwe";
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
@@ -18,21 +19,16 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         message: { type: "text" },
         signature: { type: "text" },
       },
-      async authorize(credentials) {
-        if (!credentials?.message || !credentials?.signature) return null;
+      async authorize(credentials, request) {
+        const proof = siweProofSchema.safeParse(credentials);
+        if (!proof.success) return null;
 
-        const siwe = new SiweMessage(JSON.parse(credentials.message as string));
-        const result = await siwe.verify({
-          signature: credentials.signature as string,
-        });
-
-        if (!result.success) return null;
-
-        const address = siwe.address.toLowerCase();
         const db = await getDb();
+        const address = await verifySiweProof(db, proof.data, expectedSiweDomain(request.url));
+        if (!address) return null;
 
-        let user = await db.first<{ id: string; address: string; name: string }>(
-          "SELECT * FROM users WHERE address = ?",
+        let user = await db.first<{ id: string; name: string | null }>(
+          "SELECT id, name FROM users WHERE address = ?",
           address
         );
 
@@ -43,49 +39,18 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             id,
             address
           );
-          user = {
-            id,
-            address,
-            name: address.slice(0, 6) + "..." + address.slice(-4),
-          };
+          user = { id, name: null };
         }
 
-        return { id: user.id, name: user.name, address };
+        return {
+          id: user.id,
+          name: user.name ?? address.slice(0, 6) + "..." + address.slice(-4),
+          address,
+        };
       },
     }),
-    Credentials({
-      id: "email",
-      name: "Email",
-      credentials: {
-        email: { label: "Email", type: "email" },
-        password: { label: "Password", type: "password" },
-      },
-      async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) return null;
-
-        const email = (credentials.email as string).toLowerCase();
-        const db = await getDb();
-
-        let user = await db.first<{ id: string; email: string; name: string }>(
-          "SELECT * FROM users WHERE email = ?",
-          email
-        );
-
-        if (!user) {
-          const id = uuidv4();
-          const name = email.split("@")[0];
-          await db.run(
-            "INSERT INTO users (id, email, name, auth_provider) VALUES (?, ?, ?, 'email')",
-            id,
-            email,
-            name
-          );
-          user = { id, email, name };
-        }
-
-        return { id: user.id, name: user.name, email };
-      },
-    }),
+    // Email login returns as a one-time code (#61). The old "email" provider accepted any
+    // password for any address and was removed in M0.4 (#5).
   ],
   callbacks: {
     async jwt({ token, user }) {

@@ -4,13 +4,13 @@ import { signIn } from "next-auth/react";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useAuth } from "@/hooks/useAuth";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useSiweSignIn } from "@/hooks/useSiweSignIn";
 
 export default function LoginPage() {
-  const { isLoggedIn, isLoading } = useAuth();
+  const { isLoggedIn, isLoading, hasWallet } = useAuth();
+  const { signInWithWallet, pending, error, canSign } = useSiweSignIn();
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
 
   // Redirect if already logged in
   useEffect(() => {
@@ -30,10 +30,25 @@ export default function LoginPage() {
         {/* Wallet — primary method */}
         <div className="p-4 rounded-xl bg-zinc-900/50 border border-zinc-800/60">
           <p className="text-xs text-zinc-500 mb-3 text-center">
-            Recommended — instantly sign in with your wallet
+            Connect your wallet, then sign a message to log in
           </p>
-          <div className="flex justify-center">
+          <div className="flex flex-col items-center gap-3">
             <ConnectButton label="Connect Wallet" />
+            {hasWallet && (
+              <button
+                type="button"
+                onClick={() => signInWithWallet()}
+                disabled={pending || !canSign}
+                className="w-full py-2.5 bg-white text-black rounded-lg text-sm font-medium hover:bg-zinc-200 transition disabled:opacity-50"
+              >
+                {pending ? "Check your wallet…" : "Sign in with wallet"}
+              </button>
+            )}
+            {error && (
+              <p role="alert" className="text-xs text-red-400 text-center">
+                {error}
+              </p>
+            )}
           </div>
         </div>
 
@@ -43,38 +58,8 @@ export default function LoginPage() {
           <div className="flex-1 h-px bg-zinc-800" />
         </div>
 
-        {/* Email + GitHub */}
+        {/* OAuth (email login with a one-time code follows in #61) */}
         <div className="space-y-3">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              signIn("email", { email, password, callbackUrl: "/main" });
-            }}
-            className="space-y-3"
-          >
-            <input
-              type="email"
-              placeholder="Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className="w-full px-4 py-2.5 bg-zinc-900 border border-zinc-800 rounded-lg text-sm focus:outline-none focus:border-zinc-600"
-            />
-            <input
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className="w-full px-4 py-2.5 bg-zinc-900 border border-zinc-800 rounded-lg text-sm focus:outline-none focus:border-zinc-600"
-            />
-            <button
-              type="submit"
-              className="w-full py-2.5 bg-white text-black rounded-lg text-sm font-medium hover:bg-zinc-200 transition"
-            >
-              Sign in with Email
-            </button>
-          </form>
 
           <button
             onClick={() => signIn("github", { callbackUrl: "/main" })}
@@ -88,7 +73,7 @@ export default function LoginPage() {
         </div>
 
         <p className="text-[11px] text-zinc-600 text-center leading-relaxed">
-          No wallet? No problem. You can collaborate with email login.
+          No wallet? No problem. You can collaborate with a GitHub login.
           <br />
           A wallet is only needed to mint NFTs.
         </p>

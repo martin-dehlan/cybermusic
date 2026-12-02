@@ -1,7 +1,11 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { SEED } from "./global-setup";
+import { sessionHeaders } from "./auth";
 
-const AUTH = { "x-user-id": SEED.userId, "content-type": "application/json" };
+let AUTH: Record<string, string>;
+test.beforeAll(async () => {
+  AUTH = await sessionHeaders(SEED.userId, { "content-type": "application/json" });
+});
 
 async function createSong(request: APIRequestContext, name: string) {
   const res = await request.post("/api/songs", {
@@ -96,7 +100,7 @@ test.describe("Track upload", () => {
 
     const otherUser = "e2e-other-0000-0000-0000-000000000099";
     const res = await request.put(`/api/tracks/${track.id}/upload`, {
-      headers: { "x-user-id": otherUser, "content-type": "application/json" },
+      headers: await sessionHeaders(otherUser, { "content-type": "application/json" }),
       data: { ipfsUrl: "https://gateway.pinata.cloud/ipfs/QmForbidden" },
     });
     expect([401, 403]).toContain(res.status());
@@ -155,7 +159,7 @@ test.describe("Track delete", () => {
 
     const other = "e2e-intruder-0000-0000-0000-000000000050";
     const del = await request.delete(`/api/tracks/${track.id}`, {
-      headers: { "x-user-id": other },
+      headers: await sessionHeaders(other),
     });
     expect([401, 403]).toContain(del.status());
   });

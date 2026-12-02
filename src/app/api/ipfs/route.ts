@@ -8,7 +8,7 @@ const ALLOWED_MIME = /^audio\/(webm|mpeg|mp3|wav|ogg|flac|aac|x-m4a|mp4)$/;
 
 export const POST = withErrors(async (req) => {
   await rateLimit(req as NextRequest, { limit: 20, windowMs: 5 * 60_000, scope: "ipfs" });
-  await requireUserId(req as NextRequest);
+  await requireUserId();
 
   const jwt = process.env.PINATA_JWT;
   if (!jwt) throw new HttpError(503, "IPFS not configured");
