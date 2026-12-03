@@ -178,7 +178,7 @@ answer 503.
 ## Going live (owner)
 
 1. Create a Pinata API key with the scopes `org:files:read` and `org:files:write`.
-2. Put the JWT in `.env.local` locally, and as the Worker secret `PINATA_JWT` (M8.3).
+2. Put the JWT in `.env` locally, and as the Worker secret `PINATA_JWT` (M8.3).
 3. Create a dedicated gateway and set `NEXT_PUBLIC_IPFS_GATEWAY` to it in the **build** environment, then rebuild (see Playback above). Check its CORS and `Cache-Control` headers, as was done for the public gateway.
 4. Check once with a real upload. The docs don't confirm two points, and the code covers
    both: whether keyvalues set at signing reach the file (if not, the code falls back to

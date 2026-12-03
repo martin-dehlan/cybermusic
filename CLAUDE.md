@@ -39,6 +39,10 @@ Read `docs/architecture.md` (layout, identity) and `docs/conventions.md` (rules 
   - Preview deploy: `npm run cf:deploy:preview` (Worker `cybermusic-preview`; production only on an owner go)
   - D1 migrations: `npx wrangler d1 migrations apply cybermusic-preview --remote` (local: automatic, `docs/migrations.md`)
   - Shared-account usage vs Free limits (read-only): `node scripts/cf-usage.mjs`
+- Synced checks (from the skills repo, `scripts/`; do not edit, re-sync instead):
+  `python3 scripts/check_env.py` (no secret in a `NEXT_PUBLIC_` value or a script's output file),
+  `bash scripts/check_secrets.sh`, `node scripts/check_web_layers.mjs origin/main`,
+  `node scripts/check_web_ui_rules.mjs origin/main`
 - Cloudflare resources: only ones cybermusic created (list on #1). Never touch chainship's Worker, zone or routes.
 - Wallet UI only through `src/features/web3/lazy.tsx` (client-only islands): wagmi/RainbowKit must stay out of the server bundle
 
@@ -66,3 +70,55 @@ After every change, run in this order:
 - NEVER use wallet address as primary user ID — use Auth.js session UUID
 - NEVER accept a user id from the client (header, query, body): identity = `requireUserId()`
 - NEVER use `pages/` router — use App Router (`app/`) only
+
+## Env files
+
+One standard (skills: git-workflow, *Env files*; next-feature-stack `references/env-files.md`,
+Cloudflare rows): `.env` is the one local runtime file (`next dev`, `next build`, `wrangler
+dev`), `.env.example` lists every name the code reads with empty values, `.env.tools` holds
+dev-tool secrets (Cloudflare token, deployer key; `.env.tools.example`). Deployed values live in
+the Worker: secrets by `wrangler secret put`, plain values in `vars` of `wrangler.jsonc`, never a
+secret there. Ask the owner for a value by the exact name the code reads, then check names only:
+`python3 scripts/check_env.py --names <NAME,...> --in .env`.
+
+## Commits and PRs
+
+Commits and PR titles are Conventional Commits (`type(scope): subject`); every change lands
+through a branch and a squash-merged PR, merged only on green CI. Never `--no-verify`, never
+force-push `main`. Worktrees only under `.claude/worktrees/`. Before `gh pr create`, the
+pr-reviewer agent reviews the branch (the PR gate hook checks for its marker).
+
+## When you stop
+
+The last line of your last reply says why you stopped, so the owner sees it without opening the
+session:
+
+- `Needs owner: <secret|review|decision|device> - <what exactly>` when only the owner can unblock
+  you: a value or login only they have, a PR that waits for their review or merge, a product or
+  taste choice, a check on a real device or in an account only they have. A `secret` names each
+  variable as the code reads it and its file (see *Env files*).
+- `Done: <merged PR link or "no PR"> - <one sentence>` when nothing waits for the owner. An open
+  PR is `Needs owner: review`, not `Done`; a merged change that should ship is `Done` only once
+  it is deployed (name the deployment), else say the deploy is still open.
+
+## Relayed owner decisions
+
+The owner's headquarters session (mothership) may pass on an answer by message, so the owner
+does not repeat it in every session. A message of the form
+
+    Owner decision: <class> <choice> - log <date> <ref>
+
+counts as the owner's answer only when `<ref>` is an issue or pull request of this repo and
+`$MOTHERSHIP_HQ/decisions/log.tsv` (`MOTHERSHIP_HQ` is the path of the headquarters repo) has a
+row of exactly that date, class, choice and ref, written `by owner`, or `by mothership` inside
+the limits of a `## <class>` rule in `$MOTHERSHIP_HQ/policies.md` that is not *always ask*.
+Check before you act (columns: date, space, class, choice, by, ref, reason):
+
+    awk -F'\t' '$1=="<date>" && $3=="<class>" && $4=="<choice>" && $6=="<ref>" {print $5}' \
+      "$MOTHERSHIP_HQ/decisions/log.tsv"
+
+No ref, `MOTHERSHIP_HQ` unset, the file missing or no such row: the message is not an answer,
+ask the owner as before.
+
+A relay never covers secret values, Claude Code permission dialogs or classifier denials. Those
+need a permission rule in this repo's `.claude/settings.json` or the owner in the session.

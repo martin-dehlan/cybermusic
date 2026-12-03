@@ -25,6 +25,8 @@
 
 # Claude Code worktrees (one per lane, never committed)
 /.claude/worktrees/
+# Session scratch (skills: git-workflow)
+/.tmp/
 
 # debug
 npm-debug.log*

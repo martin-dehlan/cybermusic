@@ -34,7 +34,7 @@ Wallet is **optional** — you can collaborate without one. Only the NFT mint st
 npm install
 
 # Set up environment variables
-cp .env.local.example .env.local
+cp .env.example .env
 # Fill in: NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID, NEXTAUTH_SECRET, PINATA_JWT
 
 # Run dev server

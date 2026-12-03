@@ -1,0 +1,31 @@
+version: 2
+
+# Dependabot keeps us honest on dependency drift. Weekly cadence is
+# enough for a single-app codebase — daily noise wins nothing here.
+# Grouped updates collapse the typical "5 patch bumps in unrelated
+# packages" PR into one review.
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: "Europe/Berlin"
+    open-pull-requests-limit: 5
+    # next is pinned to what @opennextjs/cloudflare supports (CLAUDE.md, Don't): upgrade by hand
+    ignore:
+      - dependency-name: "next"
+    groups:
+      npm-patches:
+        update-types:
+          - patch
+      npm-minors:
+        update-types:
+          - minor
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3

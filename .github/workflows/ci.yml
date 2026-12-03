@@ -28,6 +28,10 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
+      # No secret in a NEXT_PUBLIC_ value (skills: git-workflow, Env files)
+      - name: Env guard
+        run: python3 scripts/check_env.py
+
       - name: Lint
         run: npm run lint
 

@@ -23,7 +23,7 @@ keep the lanes from colliding.
 - Every mutating route: rate limit, parse with the feature schema, `requireUserId()`, check
   ownership, write.
 - Wallet proofs go through `verifySiweProof` with the right purpose (`sign-in`, `link-wallet`).
-- Secrets only in env (`.env.local`, Worker secrets), never in git. `npm run hooks:install`
+- Secrets only in env (`.env`, `.env.tools`, Worker secrets), never in git. `npm run hooks:install`
   once per clone runs gitleaks before every commit.
 
 ## Every PR
