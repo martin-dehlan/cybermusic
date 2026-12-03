@@ -104,6 +104,9 @@ export const PATCH = withErrors<Ctx>(async (req, { params }) => {
   // The song's mix must be audio this user uploaded (counted in their quota), like tracks.
   if (body.ipfs_url && !(await ownsUpload(db, userId, body.ipfs_url, "audio")))
     throw Forbidden("Upload the audio first");
+  // Metadata too: a URL naming someone else's file would keep it pinned for good (#104).
+  if (body.meta_url && body.meta_url !== song.meta_url && !(await ownsUpload(db, userId, body.meta_url, "metadata")))
+    throw Forbidden("Upload the NFT metadata first");
   const updates: string[] = [];
   const values: unknown[] = [];
   for (const [key, value] of Object.entries(body)) {

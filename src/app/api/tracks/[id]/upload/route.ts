@@ -2,13 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireUserId } from "@/lib/api-auth";
 import { getDb, toCamel } from "@/lib/db";
 import { createNotification } from "@/features/social/notifications";
-import { withErrors, Forbidden, NotFound } from "@/lib/api-error";
+import { withErrors, Conflict, Forbidden, NotFound } from "@/lib/api-error";
 import { parseJson } from "@/lib/api-validate";
 import { uploadTrackSchema } from "@/features/songs/schemas";
 import { rateLimit } from "@/lib/rate-limit";
 import { ownsUpload } from "@/features/storage/server/quota";
 import { getPinataOrNull } from "@/features/storage/server/pinata";
 import { cidsOf, markAttached, releaseCids } from "@/features/storage/server/unpin";
+import { mayBeMinted } from "@/features/songs/minted";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -29,6 +30,12 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
   const isOwner = track.creator_id === userId;
   const isEditor = track.editor_id === userId;
   if (!isOwner && !isEditor) throw Forbidden();
+  // A token may list this track's audio once the song's metadata exists (#104).
+  const parent = await db.first<{ status: string; meta_url: string | null }>(
+    "SELECT status, meta_url FROM songs WHERE id = (SELECT song_id FROM tracks WHERE id = ?)",
+    id
+  );
+  if (parent && mayBeMinted(parent.status, parent.meta_url)) throw Conflict("A song being minted cannot change its tracks");
   // Only audio this user uploaded through /api/uploads (counted in their quota).
   if (!(await ownsUpload(db, userId, ipfsUrl, "audio"))) throw Forbidden("Upload the audio first");
 

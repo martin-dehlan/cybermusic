@@ -110,7 +110,9 @@ Pinata (`DELETE /v3/files/public/:id`) and its `uploads` row is deleted, which f
   metadata exists (`meta_url` set, status `meta`) a token may point at the files, because the
   mint runs in the wallet and the client only reports it afterwards. `DELETE` refuses (400);
   `PATCH` refuses (409) a new mix or cover, and any status but `meta` or `minted`; the
-  metadata may be written again for a retried mint. Once `minted`, nothing of `status`,
+  metadata may be written again for a retried mint, but only as the user's own `metadata`
+  upload. The metadata lists every track's audio, so the track `DELETE` and the retake `PUT`
+  refuse (409) too. Once `minted`, nothing of `status`,
   `ipfs_url`, `image` or `meta_url` changes. Their files, old metadata included, are never
   unpinned.
 - **Never fails the delete:** if Pinata fails or isn't configured, the delete still goes

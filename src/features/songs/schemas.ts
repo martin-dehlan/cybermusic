@@ -15,7 +15,7 @@ export const patchSongSchema = z
   .object({
     status: z.enum(SONG_STATUSES).optional(),
     ipfs_url: ipfsUrl.optional(),
-    meta_url: z.string().url().max(500).optional(),
+    meta_url: ipfsUrl.optional(),
     name: z.string().trim().min(1).max(200).optional(),
     image: z.string().url().max(500).optional(),
     bpm: z.number().int().min(20).max(300).optional(),

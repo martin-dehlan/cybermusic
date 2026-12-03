@@ -1,15 +1,16 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { SEED } from "./global-setup";
 import { sessionHeaders } from "./auth";
-import { uploadAudio } from "./upload-helpers";
+import { uploadAudio, uploadMetadata } from "./upload-helpers";
 
 // Delete = unpin (#26), against the Pinata mock: the mock gateway 404s once a file is unpinned.
+// Own rate-limit bucket (keyed by client IP, #6): this file signs more uploads than the
+// shared default bucket allows next to the other specs.
+test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.66" } });
 let AUTH: Record<string, string>;
 test.beforeAll(async () => {
   AUTH = await sessionHeaders(SEED.userId, { "content-type": "application/json" });
 });
-
-const META = "https://gateway.example/ipfs/bafkreimetadataexample";
 
 async function song(request: APIRequestContext, name: string) {
   const res = await request.post("/api/songs", { headers: AUTH, data: { name, duration: 60, bpm: 100 } });
@@ -85,7 +86,8 @@ test("a minted song keeps its files: no status change, no replacement, no delete
   const other = await uploadAudio(request, AUTH);
   await request.patch(`/api/songs/${s.id}`, { headers: AUTH, data: { ipfs_url: mix.url } });
   expect((await request.patch(`/api/songs/${s.id}`, { headers: AUTH, data: { status: "minted" } })).status()).toBe(400); // no metadata yet
-  expect((await request.patch(`/api/songs/${s.id}`, { headers: AUTH, data: { status: "minted", meta_url: META } })).status()).toBe(200);
+  const meta = await uploadMetadata(request, AUTH);
+  expect((await request.patch(`/api/songs/${s.id}`, { headers: AUTH, data: { status: "minted", meta_url: meta.url } })).status()).toBe(200);
 
   expect((await request.patch(`/api/songs/${s.id}`, { headers: AUTH, data: { status: "draft" } })).status()).toBe(409);
   expect((await request.patch(`/api/songs/${s.id}`, { headers: AUTH, data: { ipfs_url: other.url } })).status()).toBe(409);
@@ -94,19 +96,27 @@ test("a minted song keeps its files: no status change, no replacement, no delete
   expect((await request.get(mix.url)).status()).toBe(200);
 });
 
-test("a song with NFT metadata counts as possibly minted (#104): files frozen, no delete, only on to minted", async ({ request }) => {
+test("a song with NFT metadata counts as possibly minted (#104): files and tracks frozen, no delete, only on to minted", async ({
+  request,
+}) => {
   const s = await song(request, "Meta keeps files");
+  const { track, audio: take } = await trackWithAudio(request, s.id);
   const mix = await uploadAudio(request, AUTH);
-  const other = await uploadAudio(request, AUTH);
+  const meta = await uploadMetadata(request, AUTH);
   const patch = (data: unknown) => request.patch(`/api/songs/${s.id}`, { headers: AUTH, data });
   expect((await patch({ status: "uploaded", ipfs_url: mix.url })).status()).toBe(200);
   expect((await patch({ status: "meta" })).status()).toBe(400);
-  expect((await patch({ status: "meta", meta_url: META })).status()).toBe(200);
+  expect((await patch({ status: "meta", meta_url: "https://gateway.example/ipfs/bafkreinotyours" })).status()).toBe(403);
+  expect((await patch({ status: "meta", meta_url: meta.url })).status()).toBe(200);
 
   expect((await request.delete(`/api/songs/${s.id}`, { headers: AUTH })).status()).toBe(400);
-  expect((await patch({ ipfs_url: other.url })).status()).toBe(409);
+  expect((await patch({ ipfs_url: take.url })).status()).toBe(409);
   expect((await patch({ status: "open" })).status()).toBe(409);
-  expect((await patch({ meta_url: `${META}2` })).status()).toBe(200); // a retried mint writes it again
+  // The token's metadata lists every track's audio: no retake, no track delete.
+  expect((await request.put(`/api/tracks/${track.id}/upload`, { headers: AUTH, data: { ipfsUrl: mix.url } })).status()).toBe(409);
+  expect((await request.delete(`/api/tracks/${track.id}`, { headers: AUTH })).status()).toBe(409);
+  const retried = await uploadMetadata(request, AUTH);
+  expect((await patch({ meta_url: retried.url })).status()).toBe(200); // a retried mint writes it again
   expect((await patch({ status: "minted" })).status()).toBe(200);
-  expect((await request.get(mix.url)).status()).toBe(200);
+  for (const f of [mix, take, meta]) expect((await request.get(f.url)).status()).toBe(200);
 });
