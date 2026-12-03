@@ -13,3 +13,17 @@ test("GitHub sign-in redirects to GitHub with the configured client id", async (
   expect(target.hostname).toBe("github.com");
   expect(target.searchParams.get("client_id")).toBe(E2E_GITHUB_CLIENT_ID);
 });
+
+test("login page without GitHub configured: no GitHub option", async ({ page }) => {
+  await page.route("**/api/auth/providers", (route) =>
+    route.fulfill({
+      json: { siwe: { id: "siwe", name: "Ethereum", type: "credentials", signinUrl: "", callbackUrl: "" } },
+    })
+  );
+  const providers = page.waitForResponse((r) => r.url().includes("/api/auth/providers"));
+  await page.goto("/login");
+  await providers;
+  await expect(page.getByRole("main").getByRole("button", { name: /connect wallet/i })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: /continue with github/i })).toHaveCount(0);
+  await expect(page.getByText(/github login/i)).toHaveCount(0);
+});

@@ -60,8 +60,10 @@ export default function LoginPage() {
           <WalletSignIn />
         </div>
 
-        {hasGitHub && (
-          <>
+        {/* While the provider list loads (null) the block keeps its space, invisible and inert,
+            so the page doesn't jump when GitHub turns out to be configured. */}
+        {hasGitHub !== false && (
+          <div className={`space-y-6 ${hasGitHub ? "" : "invisible"}`} inert={!hasGitHub} aria-hidden={!hasGitHub}>
             <div className="flex items-center gap-3 text-zinc-600 text-xs">
               <div className="flex-1 h-px bg-zinc-800" />
               or sign in with
@@ -84,11 +86,11 @@ export default function LoginPage() {
                 Continue with GitHub
               </button>
             </div>
-          </>
+          </div>
         )}
 
         <p className="text-[11px] text-zinc-600 text-center leading-relaxed">
-          {hasGitHub && (
+          {hasGitHub !== false && (
             <>
               No wallet? No problem. You can collaborate with a GitHub login.
               <br />
