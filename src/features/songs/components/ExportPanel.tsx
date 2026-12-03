@@ -65,7 +65,7 @@ export function ExportPanel({ song, tracks }: ExportPanelProps) {
           >
             <path d="M8 1v9m0 0L5 7m3 3l3-3M2 12v1a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-1" stroke="currentColor" strokeWidth="1.5" fill="none" />
           </svg>
-          {exporting ? "Exporting..." : "Download Stems"}
+          {exporting ? "Exporting..." : "Download stems"}
         </button>
 
         {/* Export master mix as WAV */}
@@ -90,7 +90,7 @@ export function ExportPanel({ song, tracks }: ExportPanelProps) {
           >
             <path d="M8 1v9m0 0L5 7m3 3l3-3M2 12v1a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-1" stroke="currentColor" strokeWidth="1.5" fill="none" />
           </svg>
-          {exporting ? "Rendering..." : "Export Master (WAV)"}
+          {exporting ? "Rendering..." : "Export master (WAV)"}
         </button>
 
         {/* Individual track downloads */}
