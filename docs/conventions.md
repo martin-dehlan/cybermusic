@@ -20,6 +20,7 @@ keep the lanes from colliding.
 - Identity only from `requireUserId()` / `getUserId()`. Never accept a user id from the client.
 - Don't call `auth()` directly in route handlers: `getUserId()`/`requireUserId()` add the
   CSRF check (cross-site = anonymous / 403). Ending sessions goes through `src/lib/auth/sessions.ts`.
+- Admin-only routes: `requireAdmin()` (403 for non-admins) instead of `requireUserId()`.
 - Every mutating route: rate limit, parse with the feature schema, `requireUserId()`, check
   ownership, write.
 - Wallet proofs go through `verifySiweProof` with the right purpose (`sign-in`, `link-wallet`).

@@ -1,12 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { HttpError } from "./api-error";
+import { memoryDb } from "./testing/memory-db";
 
 const mockAuth = vi.fn();
 vi.mock("./auth", () => ({ auth: () => mockAuth() }));
 let reqHeaders = new Headers();
 vi.mock("next/headers", () => ({ headers: async () => reqHeaders }));
+const testDb = memoryDb();
+vi.mock("./db", () => ({ getDb: async () => testDb }));
 
-import { getUserId, isSameOriginRequest, requireUserId } from "./api-auth";
+import { getUserId, isSameOriginRequest, requireAdmin, requireUserId } from "./api-auth";
 
 beforeEach(() => {
   reqHeaders = new Headers({ host: "app.example", "sec-fetch-site": "same-origin" });
@@ -90,5 +93,40 @@ describe("identity on cross-site requests", () => {
 
   it("requireUserId refuses them with 403", async () => {
     await expect(requireUserId()).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe("requireAdmin", () => {
+  beforeEach(async () => {
+    mockAuth.mockReset();
+    await testDb.run("DELETE FROM users");
+    await testDb.run("INSERT INTO users (id, auth_provider, is_admin) VALUES ('admin', 'github', 1), ('member', 'github', 0)");
+  });
+
+  it("returns the id of an admin", async () => {
+    mockAuth.mockResolvedValue({ user: { id: "admin" } });
+    expect(await requireAdmin()).toBe("admin");
+  });
+
+  it("refuses a signed-in non-admin with 403", async () => {
+    mockAuth.mockResolvedValue({ user: { id: "member" } });
+    await expect(requireAdmin()).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("refuses an anonymous request with 401", async () => {
+    mockAuth.mockResolvedValue(null);
+    await expect(requireAdmin()).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("reads the flag at call time: revoking admin takes effect at once", async () => {
+    mockAuth.mockResolvedValue({ user: { id: "admin" } });
+    await testDb.run("UPDATE users SET is_admin = 0 WHERE id = 'admin'");
+    await expect(requireAdmin()).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("is new users' default: nobody is admin unless granted", async () => {
+    await testDb.run("INSERT INTO users (id, auth_provider) VALUES ('fresh', 'siwe')");
+    mockAuth.mockResolvedValue({ user: { id: "fresh" } });
+    await expect(requireAdmin()).rejects.toMatchObject({ status: 403 });
   });
 });

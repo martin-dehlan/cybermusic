@@ -75,6 +75,11 @@ to sign in (`hasNonWalletSignIn`; email login, #61, must extend it). After unlin
 in with that wallet creates a new, separate account; accounts are never merged. Unlinking also
 ends the account's sessions that the wallet signed in (`auth_sessions.method = 'siwe'`).
 
+Admins (`users.is_admin`, M1.6) are checked with `requireAdmin()`, which reads the flag from
+the database on every call, so revoking takes effect at once. Nobody is admin by default; grant
+or revoke with `node scripts/grant-admin.mjs <user id> --target local|preview [--revoke]`, so no
+account id is ever committed.
+
 Sessions are Auth.js JWTs (the SIWE Credentials provider rules out database sessions), but
 each JWT carries a `sid` that must be a live row in `auth_sessions`, checked on every
 `auth()`. Sign-out deletes the row, so a copied cookie dies with it.
