@@ -6,14 +6,14 @@ Originally built for an ethglobal hackathon (March 2022). That version is frozen
 
 ## How it works
 
-1. **Create a Song** — Set name, BPM, and duration
-2. **Add Instrument Tracks** — Bass, Guitar, Drums, Piano, Vocals, and more
-3. **Slot Machine** — Spin to get matched to an open track in someone else's song
-4. **Upload Audio** — Record or upload your instrument contribution
-5. **Mix** — All tracks get mixed in the browser
-6. **Mint NFT** — Optionally mint the finished song as an ERC-1155 NFT on Base
+1. **Create a song.** Set its name, BPM and length.
+2. **Add instrument tracks**, such as bass, guitar, drums, piano or vocals.
+3. **Slot machine.** Spin to get matched to an open track in someone else's song.
+4. **Upload audio.** Record or upload your part.
+5. **Mix.** The browser mixes all tracks.
+6. **Mint an NFT (optional).** Mint the finished song as an ERC-1155 NFT on Base.
 
-Wallet is **optional** — you can collaborate without one. Only the NFT mint step requires a wallet.
+You don't need a wallet to collaborate. Only minting needs one.
 
 ## Tech Stack
 

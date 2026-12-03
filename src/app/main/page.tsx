@@ -49,7 +49,7 @@ export default function Dashboard() {
   if (!isLoggedIn) {
     return (
       <div className="flex items-center justify-center flex-1 text-zinc-500">
-        Please login to access your dashboard
+        Sign in to see your songs.
       </div>
     );
   }
@@ -62,7 +62,7 @@ export default function Dashboard() {
           onClick={() => setShowNewSong(true)}
           className="px-5 py-2.5 bg-green-600 hover:bg-green-500 rounded-lg font-medium transition"
         >
-          + New Song
+          + New song
         </button>
       </div>
 

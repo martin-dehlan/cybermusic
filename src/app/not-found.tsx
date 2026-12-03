@@ -19,7 +19,7 @@ export default function NotFound() {
           href="/discover"
           className="px-5 py-2.5 border border-zinc-700 rounded-lg hover:bg-zinc-800 transition text-sm"
         >
-          Discover Songs
+          Discover songs
         </Link>
       </div>
     </div>

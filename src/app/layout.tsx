@@ -20,25 +20,25 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: {
-    default: "Cybermusic — Make Music Together",
+    default: "Cybermusic — Make music together",
     template: "%s — Cybermusic",
   },
   manifest: "/manifest.json",
   icons: { icon: "/icon.svg", apple: "/icon.svg" },
   description:
-    "Create songs, collaborate with musicians worldwide, record in the browser, and mint as NFTs on Base.",
+    "Make songs with other musicians, record in the browser and mint them as NFTs on Base.",
   openGraph: {
-    title: "Cybermusic — Make Music Together",
+    title: "Cybermusic — Make music together",
     description:
-      "Create songs, collaborate with musicians worldwide, record in the browser, and mint as NFTs on Base.",
+      "Make songs with other musicians, record in the browser and mint them as NFTs on Base.",
     type: "website",
     siteName: "Cybermusic",
   },
   twitter: {
     card: "summary",
-    title: "Cybermusic — Make Music Together",
+    title: "Cybermusic — Make music together",
     description:
-      "Create songs, collaborate with musicians worldwide, record in the browser, and mint as NFTs on Base.",
+      "Make songs with other musicians, record in the browser and mint them as NFTs on Base.",
   },
 };
 

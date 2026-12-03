@@ -39,9 +39,9 @@ export default function Discover() {
   if (!isLoggedIn) {
     return (
       <div className="flex flex-col items-center justify-center flex-1 gap-4">
-        <p className="text-zinc-500">Please login to discover songs</p>
+        <p className="text-zinc-500">Sign in to discover songs.</p>
         <a href="/login" className="px-5 py-2.5 bg-white text-black rounded-lg font-medium hover:bg-zinc-200 transition">
-          Login
+          Sign in
         </a>
       </div>
     );
@@ -51,7 +51,7 @@ export default function Discover() {
     <div className="max-w-6xl mx-auto px-4 py-8">
       <h1 className="text-3xl font-bold mb-2">Discover</h1>
       <p className="text-zinc-400 mb-8">
-        Find songs that need your talent
+        Find songs that need your instrument.
       </p>
 
       {/* Tab Switcher */}
@@ -85,7 +85,7 @@ export default function Discover() {
           <div className="flex flex-wrap gap-2 mb-6">
             <input
               type="text"
-              placeholder="Search songs..."
+              placeholder="Search songs"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="px-3 py-2 bg-zinc-900 border border-zinc-800 rounded-lg text-sm focus:outline-none focus:border-zinc-600 w-48"
@@ -151,7 +151,7 @@ export default function Discover() {
               </p>
               {songs.length === 0 && (
                 <a href="/main" className="inline-block px-5 py-2.5 bg-green-600 hover:bg-green-500 rounded-lg text-sm font-medium transition">
-                  Create a Song
+                  Create a song
                 </a>
               )}
             </div>
