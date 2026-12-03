@@ -50,7 +50,10 @@ docs/                  this folder
 
 Dependency direction: `app → features → lib`. A feature may import another feature's
 public hooks or components when it must (e.g. many use `features/auth/hooks/useAuth`), but
-never its server internals. `lib` imports nothing from `features` or `app`.
+never its server internals. One exception: storage's release API (`features/storage/server/unpin`
+and `getPinataOrNull` in `pinata`) is public to server code that deletes content (songs, the
+account deletion in `features/account`, later takedowns), because `docs/storage.md` makes every
+delete go through it. `lib` imports nothing from `features` or `app`.
 
 ## Server bundle and CPU (Workers Free)
 

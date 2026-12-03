@@ -4,6 +4,7 @@ import { UPLOAD_KINDS, baseMime, type CreateUploadInput, type UploadKind, type U
 import { uploadFileName, type PinataClient } from "./pinata";
 import { checkBudget, reserveUpload, RESERVATION_SECONDS_AFTER_EXPIRY, UPLOAD_URL_TTL_SECONDS } from "./quota";
 import { sweepUserUploads } from "./unpin";
+import { DELETED_USER_ID } from "@/lib/deleted-user";
 
 export { UPLOAD_URL_TTL_SECONDS };
 /** After the URL expires, the upload may still be finishing: allow completion a bit longer. */
@@ -41,6 +42,8 @@ export async function createUpload(
 
   // Free what this user no longer uses (failed unpins, never-attached uploads) before counting.
   await sweepUserUploads(db, pinata, userId, now).catch(() => {});
+  // Deleted accounts never upload again: retry their failed unpins here, a couple at a time.
+  await sweepUserUploads(db, pinata, DELETED_USER_ID, now, 2).catch(() => {});
   await checkBudget(db, maxBytes, now);
   const reserved = await reserveUpload(
     db,

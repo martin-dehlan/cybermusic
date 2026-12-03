@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { IPFS_DELETE_NOTE } from "@/features/storage/schemas";
 import { DELETE_CONFIRM_WORD } from "../schemas";
 import { useDeleteAccount } from "../hooks/useDeleteAccount";
@@ -15,6 +15,13 @@ export function AccountData() {
   const inputId = useId();
   const hintId = useId();
   const deleting = state.kind === "deleting";
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
+  // Cancel unmounts the form: put focus back on the button that opened it.
+  useEffect(() => {
+    if (wasConfirming.current && !confirming) deleteButton.current?.focus();
+    wasConfirming.current = confirming;
+  }, [confirming]);
 
   return (
     <div className="space-y-4">
@@ -31,6 +38,7 @@ export function AccountData() {
 
       {!confirming ? (
         <button
+          ref={deleteButton}
           type="button"
           onClick={() => setConfirming(true)}
           className={`px-3 py-1.5 border border-red-900 text-red-400 rounded-lg text-sm hover:bg-red-950 transition ${FOCUS}`}
@@ -46,8 +54,9 @@ export function AccountData() {
           }}
         >
           <p id={hintId} className="text-sm text-zinc-300">
-            This deletes your profile and the songs only you worked on. On songs others contributed to,
-            your tracks stay without your name. {IPFS_DELETE_NOTE} You can&apos;t undo this.
+            This deletes your profile, your comments and the songs only you worked on. Songs others
+            contributed to, and minted songs, stay without your name. {IPFS_DELETE_NOTE} You can&apos;t
+            undo this.
           </p>
           <div>
             <label htmlFor={inputId} className="block text-xs text-zinc-400 mb-1">
@@ -86,6 +95,11 @@ export function AccountData() {
           {state.kind === "error" && (
             <p role="alert" className="text-sm text-red-400">
               Your account could not be deleted. Try again.
+            </p>
+          )}
+          {state.kind === "signedOut" && (
+            <p role="alert" className="text-sm text-red-400">
+              You are signed out. <a href="/login" className="underline">Sign in again</a>, then retry.
             </p>
           )}
         </form>

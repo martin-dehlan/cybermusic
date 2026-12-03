@@ -6,6 +6,7 @@ import { mockFileByCid, mockPinata, mockReceive, resetMockStore, verifyMockToken
 import { completeUpload, createUpload } from "@/features/storage/server/uploads";
 import { markAttached } from "@/features/storage/server/unpin";
 import { DELETED_USER_ID, deleteAccount } from "./delete-account";
+import { getPublicProfile } from "@/features/profile/server/profile";
 import { exportAccount } from "./export-account";
 
 const NOW = 1_800_000_000;
@@ -116,12 +117,55 @@ describe("deleteAccount", () => {
     expect((await db.first<{ creator_id: string }>("SELECT creator_id FROM songs WHERE id = ?", s))!.creator_id).toBe(DELETED_USER_ID);
   });
 
+  it("keeps a song that may be minted (status 'meta', a metadata URL) and its metadata file", async () => {
+    const t = await createUpload(db, pinata, "ada", { kind: "metadata", mimeType: "application/json", size: 50 }, NOW);
+    const claims = await verifyMockToken(new URL(t.url).searchParams.get("t")!, NOW);
+    const f = await mockReceive(claims!, new Blob([new Uint8Array(50).fill(7)], { type: "application/json" }));
+    const meta = await completeUpload(db, pinata, "ada", t.uploadId, f.id, NOW);
+    const s = await song("ada", "meta");
+    await db.run("UPDATE songs SET meta_url = ? WHERE id = ?", meta.url, s);
+    // An orphan metadata file (an earlier mint attempt) may be the only copy a token points at.
+    const t2 = await createUpload(db, pinata, "ada", { kind: "metadata", mimeType: "application/json", size: 50 }, NOW);
+    const c2 = await verifyMockToken(new URL(t2.url).searchParams.get("t")!, NOW);
+    const f2 = await mockReceive(c2!, new Blob([new Uint8Array(50).fill(8)], { type: "application/json" }));
+    const orphan = await completeUpload(db, pinata, "ada", t2.uploadId, f2.id, NOW);
+
+    expect(await deleteAccount(db, pinata, "ada", NOW)).toMatchObject({ songsDeleted: 0, songsKept: 1 });
+    expect((await db.first<{ creator_id: string }>("SELECT creator_id FROM songs WHERE id = ?", s))!.creator_id).toBe(DELETED_USER_ID);
+    expect(mockFileByCid(meta.cid)).not.toBeNull();
+    expect(mockFileByCid(orphan.cid)).not.toBeNull();
+  });
+
+  it("a request that fails before the last step can be retried by the same session", async () => {
+    const s = await song("ada");
+    let fail = true;
+    const flaky: Db = {
+      ...db,
+      batch: async (stmts) => {
+        if (fail && stmts.some((x) => x.sql.startsWith("DELETE FROM users"))) {
+          fail = false;
+          throw new Error("D1 hiccup");
+        }
+        return db.batch(stmts);
+      },
+    };
+    await expect(deleteAccount(flaky, pinata, "ada", NOW)).rejects.toThrow("D1 hiccup");
+    expect(await count("SELECT COUNT(*) AS n FROM songs WHERE id = ?", s)).toBe(0); // step 1 done
+    expect(await count("SELECT COUNT(*) AS n FROM auth_sessions WHERE user_id = 'ada'")).toBe(1); // still signed in
+    expect(await deleteAccount(flaky, pinata, "ada", NOW)).toMatchObject({ songsDeleted: 0 });
+    expect(await count("SELECT COUNT(*) AS n FROM users WHERE id = 'ada'")).toBe(0);
+  });
+
   it("still deletes when Pinata is not configured, keeping the file rows for a later unpin", async () => {
     const f = await upload("ada", 3);
     const report = await deleteAccount(db, null, "ada", NOW);
     expect(report!.unpin.failed).toEqual([f.cid]);
     expect(await count("SELECT COUNT(*) AS n FROM users WHERE id = 'ada'")).toBe(0);
     expect(await count("SELECT COUNT(*) AS n FROM uploads WHERE user_id = ?", DELETED_USER_ID)).toBe(1);
+    // The next upload by anyone retries the placeholder's failed unpins.
+    await createUpload(db, pinata, "bob", { kind: "audio", mimeType: "audio/webm", size: 10 }, NOW);
+    expect(await count("SELECT COUNT(*) AS n FROM uploads WHERE user_id = ?", DELETED_USER_ID)).toBe(0);
+    expect(mockFileByCid(f.cid)).toBeNull();
   });
 
   it("works for a second user too (placeholder already there), and never for the placeholder or a missing user", async () => {
@@ -132,6 +176,7 @@ describe("deleteAccount", () => {
     expect(await count("SELECT COUNT(*) AS n FROM songs WHERE creator_id = ?", DELETED_USER_ID)).toBe(2);
     expect(await deleteAccount(db, pinata, DELETED_USER_ID, NOW)).toBeNull();
     expect(await deleteAccount(db, pinata, "nobody", NOW)).toBeNull();
+    expect(await getPublicProfile(db, DELETED_USER_ID)).toBeNull();
   });
 });
 

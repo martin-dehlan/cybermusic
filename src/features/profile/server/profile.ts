@@ -1,8 +1,10 @@
 import type { Db } from "@/lib/db";
+import { DELETED_USER_ID } from "@/lib/deleted-user";
 import type { ProfileUpdate, PublicProfile } from "../schemas";
 
 /** The public view of a user: no email, no sign-in method. */
 export async function getPublicProfile(db: Db, id: string): Promise<PublicProfile | null> {
+  if (id === DELETED_USER_ID) return null; // the placeholder of deleted accounts is no profile
   const row = await db.first<{
     id: string;
     name: string | null;
