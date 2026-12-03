@@ -24,7 +24,7 @@ export default function Home() {
         </h1>
 
         <p className="mt-6 text-lg sm:text-xl text-zinc-400 max-w-lg leading-relaxed">
-          Start a song, let other musicians add their parts, mix it in the browser and mint the result as an NFT if you want to.
+          Start a song, open tracks for other musicians, mix it in the browser and mint the result as an NFT if you want to.
         </p>
 
         <div className="mt-10 flex flex-col sm:flex-row gap-3">
@@ -83,7 +83,7 @@ export default function Home() {
                 </svg>
               ),
               title: "Collaborate",
-              desc: "Other musicians find your song through the slot machine or the song list, claim a track and record their part.",
+              desc: "Other musicians find your song through the slot machine and claim an open track.",
             },
             {
               icon: (
@@ -117,7 +117,7 @@ export default function Home() {
             { label: "Browser DAW", desc: "Record, mix and play back tracks in the browser." },
             { label: "IPFS storage", desc: "Audio files are stored on IPFS through Pinata." },
             { label: "Stem export", desc: "Download each track with a project info file for Ableton, Logic or FL Studio." },
-            { label: "Wallet optional", desc: "Sign in with GitHub to collaborate. You only need a wallet to mint." },
+            { label: "Wallet optional", desc: "Collaborate without a wallet. You only need one to mint." },
             { label: "Slot machine", desc: "Spin to find a song that needs your instrument." },
             { label: "On-chain ownership", desc: "Mint finished songs as ERC-1155 NFTs on Base." },
           ].map((f, i) => (

@@ -57,7 +57,7 @@ export default function Dashboard() {
   return (
     <div className="max-w-5xl mx-auto px-4 py-8">
       <div className="flex items-center justify-between mb-8">
-        <h1 className="text-3xl font-bold">My Songs</h1>
+        <h1 className="text-3xl font-bold">My songs</h1>
         <button
           onClick={() => setShowNewSong(true)}
           className="px-5 py-2.5 bg-green-600 hover:bg-green-500 rounded-lg font-medium transition"

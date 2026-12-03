@@ -64,7 +64,7 @@ export default function Discover() {
               : "border border-zinc-700 hover:bg-zinc-800"
           }`}
         >
-          Browse Songs
+          Browse songs
         </button>
         <button
           onClick={() => setTab("slot")}
@@ -74,7 +74,7 @@ export default function Discover() {
               : "border border-zinc-700 hover:bg-zinc-800"
           }`}
         >
-          Slot Machine
+          Slot machine
         </button>
       </div>
 

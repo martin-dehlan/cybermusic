@@ -211,7 +211,7 @@ export default function SongDetail() {
               onClick={() => setShowAddTrack(true)}
               className="px-4 py-2 bg-green-600 hover:bg-green-500 rounded-lg text-sm font-medium transition"
             >
-              + Add Track
+              + Add track
             </button>
           )}
         </div>

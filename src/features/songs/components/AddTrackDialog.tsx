@@ -60,7 +60,7 @@ export function AddTrackDialog({
           disabled={loading}
           className="w-full py-2.5 bg-green-600 hover:bg-green-500 disabled:bg-zinc-700 disabled:text-zinc-500 rounded-lg font-medium transition"
         >
-          {loading ? "Adding..." : "Add Track"}
+          {loading ? "Adding..." : "Add track"}
         </button>
       </form>
     </Dialog>

@@ -43,7 +43,7 @@ export default function LoginPage() {
         <div className="text-center">
           <h1 className="text-3xl font-bold">Sign in</h1>
           <p className="text-zinc-500 mt-2 text-sm">
-            Start a song or add your part to someone else&apos;s.
+            Start a song or claim an open track in someone else&apos;s.
           </p>
           {notice && (
             <p role="status" className="mt-3 text-sm text-zinc-300">
@@ -55,7 +55,7 @@ export default function LoginPage() {
         {/* Wallet — primary method */}
         <div className="p-4 rounded-xl bg-zinc-900/50 border border-zinc-800/60">
           <p className="text-xs text-zinc-500 mb-3 text-center">
-            Connect your wallet, then sign a message to sign in.
+            Connect your wallet, then sign a message to continue.
           </p>
           <WalletSignIn />
         </div>

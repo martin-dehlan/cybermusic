@@ -1,6 +1,6 @@
 # Cybermusic
 
-Web3 music collaboration platform. Create songs with people around the world, then mint the result as an NFT.
+Web3 music collaboration platform. Make songs with other musicians, then mint the result as an NFT.
 
 Originally built for an ethglobal hackathon (March 2022). That version is frozen as the [`hackathon-2022`](https://github.com/martin-dehlan/cybermusic/tree/hackathon-2022) tag and branch. `main` is v2, a rewrite on a modern stack; the plan is in [#1](https://github.com/martin-dehlan/cybermusic/issues/1).
 
@@ -9,7 +9,7 @@ Originally built for an ethglobal hackathon (March 2022). That version is frozen
 1. **Create a song.** Set its name, BPM and length.
 2. **Add instrument tracks**, such as bass, guitar, drums, piano or vocals.
 3. **Slot machine.** Spin to get matched to an open track in someone else's song.
-4. **Upload audio.** Record or upload your part.
+4. **Upload audio.** The song's creator records or uploads each track.
 5. **Mix.** The browser mixes all tracks.
 6. **Mint an NFT (optional).** Mint the finished song as an ERC-1155 NFT on Base.
 
@@ -20,7 +20,7 @@ You don't need a wallet to collaborate. Only minting needs one.
 | Layer | Tech |
 |---|---|
 | Frontend | React, Next.js 16, TypeScript, Tailwind CSS |
-| Auth | Auth.js (SIWE wallet + Email/OAuth) |
+| Auth | Auth.js (SIWE wallet + GitHub OAuth) |
 | Wallet | wagmi, viem, RainbowKit, WalletConnect |
 | Database | SQLite (local) / Cloudflare D1 (production) |
 | Storage | IPFS via Pinata |
