@@ -8,6 +8,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { ownsUpload } from "@/features/storage/server/quota";
 import { getPinataOrNull } from "@/features/storage/server/pinata";
 import { cidsOf, markAttached, releaseCids } from "@/features/storage/server/unpin";
+import { mayBeMinted } from "@/features/songs/minted";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -49,7 +50,7 @@ export const DELETE = withErrors<Ctx>(async (req, { params }) => {
 
   if (!song) throw NotFound();
   if (song.creator_id !== userId) throw Forbidden();
-  if (song.status === "minted") throw BadRequest("Cannot delete minted song");
+  if (mayBeMinted(song.status, song.meta_url)) throw BadRequest("A song that may be minted cannot be deleted");
 
   const trackUrls = await db.all<{ ipfs_url: string | null }>("SELECT ipfs_url FROM tracks WHERE song_id = ?", id);
   await db.batch([
@@ -84,13 +85,22 @@ export const PATCH = withErrors<Ctx>(async (req, { params }) => {
   if (song.creator_id !== userId) throw Forbidden();
 
   const body = await parseJson(req, patchSongSchema);
-  // A minted token points at the song's files: they and the status are frozen.
+  const changes = (k: "status" | "ipfs_url" | "image" | "meta_url") => body[k] !== undefined && body[k] !== song[k];
+  const wasMintable = mayBeMinted(song.status, song.meta_url);
+  // A token may point at the song's files once its metadata exists (#104).
   if (song.status === "minted") {
-    const frozen = (["status", "ipfs_url", "image", "meta_url"] as const).some(
-      (k) => body[k] !== undefined && body[k] !== song[k]
-    );
-    if (frozen) throw Conflict("A minted song's files and status cannot change");
+    if ((["status", "ipfs_url", "image", "meta_url"] as const).some(changes))
+      throw Conflict("A minted song's files and status cannot change");
+  } else if (wasMintable) {
+    // Metadata exists, mint not reported: the mix and cover are frozen, the status only moves
+    // on to "minted" (or stays), and the metadata may be written again for a retried mint.
+    if (changes("ipfs_url") || changes("image")) throw Conflict("A song being minted cannot change its files");
+    if (body.status !== undefined && body.status !== "meta" && body.status !== "minted")
+      throw Conflict("A song being minted cannot go back");
   }
+  // "meta" and "minted" need the metadata file: no mint without it.
+  if ((body.status === "meta" || body.status === "minted") && !(body.meta_url ?? song.meta_url))
+    throw BadRequest("Upload the NFT metadata first");
   // The song's mix must be audio this user uploaded (counted in their quota), like tracks.
   if (body.ipfs_url && !(await ownsUpload(db, userId, body.ipfs_url, "audio")))
     throw Forbidden("Upload the audio first");
@@ -110,9 +120,9 @@ export const PATCH = withErrors<Ctx>(async (req, { params }) => {
   const now = Math.floor(Date.now() / 1000);
   for (const k of ["ipfs_url", "image", "meta_url"] as const) await markAttached(db, userId, body[k], now);
 
-  // A replaced mix, cover or metadata file is unpinned (#26), unless something else uses it.
-  // Never for minted songs: the token points at those files.
-  if (song.status !== "minted") {
+  // A replaced mix or cover is unpinned (#26), unless something else uses it. Never once the
+  // song may be minted (#104): a token may point at those files, old metadata included.
+  if (!wasMintable && !mayBeMinted(body.status ?? song.status, body.meta_url ?? song.meta_url)) {
     const replaced = (["ipfs_url", "image", "meta_url"] as const)
       .filter((k) => body[k] !== undefined && body[k] !== song[k])
       .map((k) => song[k]);

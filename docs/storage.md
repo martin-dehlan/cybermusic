@@ -106,8 +106,13 @@ Pinata (`DELETE /v3/files/public/:id`) and its `uploads` row is deleted, which f
   released first. These are failed unpins (retried here) and uploads that were never
   used and are older than 15 minutes. That frees their quota. NFT metadata uploads are never
   swept, because a token's `tokenURI` may be their only reference.
-- **Minted songs are frozen:** `PATCH` refuses (409) any change to `status`, `ipfs_url`,
-  `image` or `meta_url`, and `DELETE` refuses (400). Their files are never unpinned.
+- **Songs that may be minted are frozen** (#104, `features/songs/minted.ts`): once the NFT
+  metadata exists (`meta_url` set, status `meta`) a token may point at the files, because the
+  mint runs in the wallet and the client only reports it afterwards. `DELETE` refuses (400);
+  `PATCH` refuses (409) a new mix or cover, and any status but `meta` or `minted`; the
+  metadata may be written again for a retried mint. Once `minted`, nothing of `status`,
+  `ipfs_url`, `image` or `meta_url` changes. Their files, old metadata included, are never
+  unpinned.
 - **Never fails the delete:** if Pinata fails or isn't configured, the delete still goes
   through. The `uploads` row stays (it still counts) until the sweep retries it, and the
   failure is logged and sent to Sentry.

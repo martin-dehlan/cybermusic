@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAccount } from "wagmi";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useAudioMixer } from "@/features/daw/hooks/useAudioMixer";
@@ -26,6 +26,12 @@ export function CreateNFT({ song, tracks }: CreateNFTProps) {
   const [metadataUri, setMetadataUri] = useState<string | null>(null);
 
   const uploadedTracks = tracks.filter((t) => t.ipfsUrl);
+
+  // The transaction confirmed: record it, which freezes the song for good (#104). If this
+  // write fails, the song stays "meta", which the server already treats as possibly minted.
+  useEffect(() => {
+    if (isSuccess) updateSong(song.id, { status: "minted" }).catch(() => {});
+  }, [isSuccess, song.id, updateSong]);
 
   // Step 1: Mix all tracks into one audio file
   const handleMix = async () => {

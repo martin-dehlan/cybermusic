@@ -205,7 +205,7 @@ test.describe("Song delete", () => {
 
     const patch = await request.patch(`/api/songs/${song.id}`, {
       headers: AUTH,
-      data: { status: "minted" },
+      data: { status: "minted", meta_url: "https://gateway.example/ipfs/bafkreiflowsmeta" },
     });
     expect(patch.status()).toBe(200);
 

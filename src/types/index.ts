@@ -33,7 +33,9 @@ export const GENRES = [
 
 export type Genre = (typeof GENRES)[number];
 
-export type SongStatus = "open" | "uploaded" | "meta" | "minted";
+/** draft → open → uploaded (mix on IPFS) → meta (NFT metadata on IPFS) → minted. */
+export const SONG_STATUSES = ["draft", "open", "uploaded", "meta", "minted"] as const;
+export type SongStatus = (typeof SONG_STATUSES)[number];
 export type TrackStatus = "open" | "editing" | "uploaded";
 export type AuthProvider = "siwe" | "email" | "google" | "github";
 
