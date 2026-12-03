@@ -61,6 +61,8 @@ with some per-isolate flexibility. So:
   `features/web3/lazy.tsx`. Putting it back on the server cost ~4 MB of bundle.
 - No server-side Sentry (`@sentry/nextjs` targets Node); errors go to Workers logs.
 - Pages should be prerendered shells that fetch on the client; avoid per-request server rendering.
+  A page with an id in its URL is one static page plus a rewrite in `next.config.ts`
+  (`/profile/:id` → `/profile`) that reads the id from the URL in the browser.
 
 ## Identity
 
