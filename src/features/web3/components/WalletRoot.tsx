@@ -7,6 +7,7 @@ import type { Song, Track } from "@/types";
 import { slotStore, type Slot } from "../slots";
 import { WalletProviders } from "./WalletProviders";
 import { WalletSignInInner } from "./WalletSignIn";
+import { LinkWalletInner } from "./LinkWallet";
 import { CreateNFT } from "./CreateNFT";
 
 function SlotContent({ slot }: { slot: Slot }) {
@@ -15,6 +16,8 @@ function SlotContent({ slot }: { slot: Slot }) {
       return <ConnectButton {...(slot.props as React.ComponentProps<typeof ConnectButton>)} />;
     case "sign-in":
       return <WalletSignInInner />;
+    case "link-wallet":
+      return <LinkWalletInner />;
     case "mint": {
       const { song, tracks } = slot.props as { song: Song; tracks: Track[] };
       return <CreateNFT song={song} tracks={tracks} />;

@@ -3,12 +3,26 @@
 import { signIn } from "next-auth/react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { WalletSignIn } from "@/features/web3/lazy";
+
+const noSubscribe = () => () => {};
 
 export default function LoginPage() {
   const { isLoggedIn, isLoading } = useAuth();
   const router = useRouter();
+
+  // Why the user landed here, e.g. their wallet session ended when they unlinked that wallet.
+  // Read from the URL in the browser only (no useSearchParams: the page stays a static shell).
+  const reason = useSyncExternalStore(
+    noSubscribe,
+    () => new URLSearchParams(window.location.search).get("reason"),
+    () => null
+  );
+  const notice =
+    reason === "wallet-unlinked"
+      ? "Wallet unlinked. This device was signed in with it, so it was signed out. Sign in another way."
+      : null;
 
   // Redirect if already logged in
   useEffect(() => {
@@ -23,6 +37,11 @@ export default function LoginPage() {
           <p className="text-zinc-500 mt-2 text-sm">
             Sign in to start making music
           </p>
+          {notice && (
+            <p role="status" className="mt-3 text-sm text-zinc-300">
+              {notice}
+            </p>
+          )}
         </div>
 
         {/* Wallet — primary method */}

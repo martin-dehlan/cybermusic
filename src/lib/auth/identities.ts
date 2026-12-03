@@ -59,3 +59,11 @@ export async function resolveWalletUser(db: Db, address: string): Promise<{ id: 
     return winner;
   }
 }
+
+/**
+ * Whether the user can still sign in without their wallet: today that means an OAuth identity.
+ * Email one-time codes (#61) must be added here, or users with only email + wallet can't unlink.
+ */
+export async function hasNonWalletSignIn(db: Db, userId: string): Promise<boolean> {
+  return !!(await db.first("SELECT 1 FROM user_identities WHERE user_id = ? LIMIT 1", userId));
+}

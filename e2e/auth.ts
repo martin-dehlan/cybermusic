@@ -31,6 +31,31 @@ function registerSession(userId: string): string {
   }
 }
 
+/** Give a (test) user an OAuth identity, as a GitHub login would. Creates the user if needed. */
+export function addOAuthIdentity(userId: string, providerAccountId: string): void {
+  const db = new Database(E2E_DB_PATH);
+  try {
+    db.pragma("busy_timeout = 5000");
+    db.prepare("INSERT OR IGNORE INTO users (id, name, auth_provider) VALUES (?, 'E2E', 'github')").run(userId);
+    db.prepare("INSERT INTO user_identities (provider, provider_account_id, user_id) VALUES ('github', ?, ?)").run(
+      providerAccountId,
+      userId
+    );
+  } finally {
+    db.close();
+  }
+}
+
+/** A real Auth.js session cookie for `userId`, for `context.addCookies` in browser tests. */
+export async function sessionCookie(userId: string, baseURL: string) {
+  const token = await encode({
+    token: { sub: userId, userId, name: "E2E", sid: registerSession(userId) },
+    secret: E2E_AUTH_SECRET,
+    salt: COOKIE,
+  });
+  return { name: COOKIE, value: token, url: baseURL };
+}
+
 /** Request headers carrying a real Auth.js session for `userId` (the way a browser would). */
 export async function sessionHeaders(
   userId: string,

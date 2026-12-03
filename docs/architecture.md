@@ -69,6 +69,12 @@ query or body can name a user. Wallet sign-in is SIWE with stateless HMAC nonces
 single use; OAuth accounts map to one app user through `user_identities`. Details:
 `src/lib/auth/`.
 
+A wallet can be linked to an existing account (SIWE proof for `link-wallet`) and unlinked
+again from the own profile. Unlinking is refused while the wallet is the account's only way
+to sign in (`hasNonWalletSignIn`; email login, #61, must extend it). After unlinking, signing
+in with that wallet creates a new, separate account; accounts are never merged. Unlinking also
+ends the account's sessions that the wallet signed in (`auth_sessions.method = 'siwe'`).
+
 Sessions are Auth.js JWTs (the SIWE Credentials provider rules out database sessions), but
 each JWT carries a `sid` that must be a live row in `auth_sessions`, checked on every
 `auth()`. Sign-out deletes the row, so a copied cookie dies with it.

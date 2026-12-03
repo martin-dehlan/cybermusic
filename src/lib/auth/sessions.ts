@@ -13,15 +13,18 @@ function newSessionId(): string {
 }
 
 /**
- * Register a new session for `userId` (at sign-in) and return its id for the JWT. Also drops
+ * Register a new session for `userId` (at sign-in, `method` = Auth.js provider id) and return its id for the JWT. Also drops
  * that user's expired rows, so repeated sign-ins don't pile up.
  */
-export async function createSession(db: Db, userId: string): Promise<string> {
+export async function createSession(db: Db, userId: string, method: string): Promise<string> {
   const id = newSessionId();
   const t = now();
   await db.batch([
     { sql: "DELETE FROM auth_sessions WHERE user_id = ? AND expires_at <= ?", params: [userId, t] },
-    { sql: "INSERT INTO auth_sessions (id, user_id, expires_at) VALUES (?, ?, ?)", params: [id, userId, t + SESSION_MAX_AGE_S] },
+    {
+      sql: "INSERT INTO auth_sessions (id, user_id, expires_at, method) VALUES (?, ?, ?, ?)",
+      params: [id, userId, t + SESSION_MAX_AGE_S, method],
+    },
   ]);
   return id;
 }
@@ -63,6 +66,12 @@ export async function revokeSession(db: Db, sid: string): Promise<void> {
 /** End every session of a user ("sign out everywhere", account deletion). Returns how many. */
 export async function revokeUserSessions(db: Db, userId: string): Promise<number> {
   const { changes } = await db.run("DELETE FROM auth_sessions WHERE user_id = ?", userId);
+  return changes;
+}
+
+/** End the user's sessions that were signed in a given way (e.g. "siwe" after unlinking a wallet). */
+export async function revokeUserSessionsByMethod(db: Db, userId: string, method: string): Promise<number> {
+  const { changes } = await db.run("DELETE FROM auth_sessions WHERE user_id = ? AND method = ?", userId, method);
   return changes;
 }
 

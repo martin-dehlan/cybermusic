@@ -33,26 +33,44 @@ export async function signSiweProof(
   return { message, signature };
 }
 
-/** Sign in with the connected wallet (SIWE). */
-export function useSiweSignIn() {
+/**
+ * The connected wallet, plus `sign(purpose)`: switch to a SIWE chain if needed, then sign a fresh
+ * proof. Shared by sign-in and wallet linking.
+ */
+export function useSignSiweProof() {
   const { address, chainId } = useAccount();
   const { signMessageAsync } = useSignMessage();
   const { switchChainAsync } = useSwitchChain();
-  const { update, status } = useSession();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const signInWithWallet = useCallback(async () => {
-    if (!address || !chainId) return false;
-    setPending(true);
-    setError(null);
-    try {
+  const sign = useCallback(
+    async (purpose: SiwePurpose) => {
+      if (!address || !chainId) throw new Error("No wallet connected");
       let signChainId = chainId;
       if (!(SIWE_CHAIN_IDS as readonly number[]).includes(chainId)) {
         await switchChainAsync({ chainId: baseSepolia.id });
         signChainId = baseSepolia.id;
       }
-      const proof = await signSiweProof(address, signChainId, signMessageAsync, "sign-in");
+      return signSiweProof(address, signChainId, signMessageAsync, purpose);
+    },
+    [address, chainId, signMessageAsync, switchChainAsync]
+  );
+
+  return { address, ready: !!address && !!chainId, sign };
+}
+
+/** Sign in with the connected wallet (SIWE). */
+export function useSiweSignIn() {
+  const { ready, sign } = useSignSiweProof();
+  const { update, status } = useSession();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const signInWithWallet = useCallback(async () => {
+    if (!ready) return false;
+    setPending(true);
+    setError(null);
+    try {
+      const proof = await sign("sign-in");
       const result = await signIn("siwe", { ...proof, redirect: false });
       if (!result || result.error) {
         setError("Wallet sign-in failed. Please try again.");
@@ -67,9 +85,9 @@ export function useSiweSignIn() {
     } finally {
       setPending(false);
     }
-  }, [address, chainId, signMessageAsync, switchChainAsync, update]);
+  }, [ready, sign, update]);
 
   // Wait for the first session fetch: on a cookie-less visit it sets the CSRF cookie, and a
   // sign-in racing it can end up with a token that doesn't match (Auth.js MissingCSRF).
-  return { signInWithWallet, pending, error, canSign: !!address && !!chainId && status !== "loading" };
+  return { signInWithWallet, pending, error, canSign: ready && status !== "loading" };
 }

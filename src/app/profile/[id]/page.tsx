@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { SongList } from "@/features/songs/components/SongList";
 import { StorageMeter } from "@/features/storage/components/StorageMeter";
+import { WalletLink } from "@/features/web3/lazy";
 import type { Song } from "@/types";
 
 interface UserProfile {
@@ -18,7 +19,7 @@ interface UserProfile {
 export default function ProfilePage() {
   const params = useParams();
   const profileId = params.id as string;
-  const { userId } = useAuth();
+  const { userId, address: ownAddress, isLoading: authLoading } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [songs, setSongs] = useState<Song[]>([]);
   const [contributions, setContributions] = useState<Song[]>([]);
@@ -26,13 +27,17 @@ export default function ProfilePage() {
 
   const isOwnProfile = userId === profileId;
 
+  // Own profile: refetch when the linked wallet changes (link/unlink below).
+  const linkedKey = isOwnProfile ? (ownAddress ?? "") : null;
   useEffect(() => {
-    // Fetch user profile
+    if (authLoading) return; // wait, or own profiles would load twice (null → address)
     fetch(`/api/users/${profileId}`)
       .then((r) => (r.ok ? r.json() : null))
       .then(setProfile)
       .catch(() => {});
+  }, [profileId, linkedKey, authLoading]);
 
+  useEffect(() => {
     // Fetch songs created by this user
     fetch(`/api/songs?creator=${profileId}`)
       .then((r) => r.json())
@@ -87,6 +92,16 @@ export default function ProfilePage() {
           </div>
         )}
       </div>
+
+      {isOwnProfile && (
+        <section aria-labelledby="wallet-heading" className="mb-8 p-4 rounded-xl border border-zinc-800">
+          <h2 id="wallet-heading" className="text-sm font-semibold">Wallet</h2>
+          <p className="text-xs text-zinc-500 mt-1 mb-3">
+            Optional. You only need a wallet to mint a song as an NFT.
+          </p>
+          <WalletLink />
+        </section>
+      )}
 
       {/* Tabs */}
       <div className="flex gap-2 mb-6">

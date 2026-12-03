@@ -7,7 +7,7 @@
  * its element through a portal, all under ONE provider tree. Two provider trees on one page
  * listed every wallet twice in the RainbowKit modal.
  */
-export type SlotKind = "button" | "sign-in" | "mint";
+export type SlotKind = "button" | "sign-in" | "link-wallet" | "mint";
 
 export interface Slot {
   id: string;

@@ -9,6 +9,7 @@ import {
   pruneExpiredSessions,
   revokeSession,
   revokeUserSessions,
+  revokeUserSessionsByMethod,
   sessionState,
   touchSession,
 } from "./sessions";
@@ -25,7 +26,7 @@ afterEach(() => vi.useRealTimers());
 
 describe("auth session registry", () => {
   it("a new session is live for its user only", async () => {
-    const sid = await createSession(db, "u1");
+    const sid = await createSession(db, "u1", "siwe");
     expect(sid).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(await touchSession(db, sid, "u1")).toBe("live");
     expect(await touchSession(db, sid, "u2")).toBe("dead");
@@ -33,22 +34,22 @@ describe("auth session registry", () => {
   });
 
   it("session ids are unique", async () => {
-    const ids = new Set(await Promise.all(Array.from({ length: 20 }, () => createSession(db, "u1"))));
+    const ids = new Set(await Promise.all(Array.from({ length: 20 }, () => createSession(db, "u1", "siwe"))));
     expect(ids.size).toBe(20);
   });
 
   it("revokeSession ends exactly that session", async () => {
-    const a = await createSession(db, "u1");
-    const b = await createSession(db, "u1");
+    const a = await createSession(db, "u1", "siwe");
+    const b = await createSession(db, "u1", "siwe");
     await revokeSession(db, a);
     expect(await touchSession(db, a, "u1")).toBe("dead");
     expect(await touchSession(db, b, "u1")).toBe("live");
   });
 
   it("revokeUserSessions ends all sessions of one user", async () => {
-    const a = await createSession(db, "u1");
-    const b = await createSession(db, "u1");
-    const other = await createSession(db, "u2");
+    const a = await createSession(db, "u1", "siwe");
+    const b = await createSession(db, "u1", "siwe");
+    const other = await createSession(db, "u2", "siwe");
     expect(await revokeUserSessions(db, "u1")).toBe(2);
     expect(await touchSession(db, a, "u1")).toBe("dead");
     expect(await touchSession(db, b, "u1")).toBe("dead");
@@ -56,14 +57,14 @@ describe("auth session registry", () => {
   });
 
   it("deleting the user deletes its sessions", async () => {
-    const sid = await createSession(db, "u2");
+    const sid = await createSession(db, "u2", "siwe");
     await db.run("DELETE FROM users WHERE id = 'u2'");
     expect(await touchSession(db, sid, "u2")).toBe("dead");
   });
 
   it("an expired session is dead and pruned", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-01T00:00:00Z") });
-    const sid = await createSession(db, "u1");
+    const sid = await createSession(db, "u1", "siwe");
     vi.setSystemTime(new Date(Date.now() + (SESSION_MAX_AGE_S + 1) * 1000));
     expect(await touchSession(db, sid, "u1")).toBe("dead");
     expect(await pruneExpiredSessions(db)).toBe(1);
@@ -77,7 +78,7 @@ describe("auth session registry", () => {
 
   it("a failing expiry refresh keeps the session live", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-01T00:00:00Z") });
-    const sid = await createSession(db, "u1");
+    const sid = await createSession(db, "u1", "siwe");
     vi.setSystemTime(new Date(Date.now() + (SESSION_REFRESH_S + 60) * 1000));
     const broken: Db = { ...db, run: async () => { throw new Error("D1 write failed"); } };
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -86,17 +87,17 @@ describe("auth session registry", () => {
 
   it("a new sign-in drops the user's expired rows", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-01T00:00:00Z") });
-    const old = await createSession(db, "u1");
-    const other = await createSession(db, "u2");
+    const old = await createSession(db, "u1", "siwe");
+    const other = await createSession(db, "u2", "siwe");
     vi.setSystemTime(new Date(Date.now() + (SESSION_MAX_AGE_S + 1) * 1000));
-    await createSession(db, "u1");
+    await createSession(db, "u1", "siwe");
     expect(await db.first("SELECT 1 FROM auth_sessions WHERE id = ?", old)).toBeUndefined();
     expect(await db.first("SELECT 1 FROM auth_sessions WHERE id = ?", other)).toBeDefined();
   });
 
   it("slides the expiry at most once per refresh interval", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-01T00:00:00Z") });
-    const sid = await createSession(db, "u1");
+    const sid = await createSession(db, "u1", "siwe");
     const first = await expiresOf(sid);
 
     vi.setSystemTime(new Date(Date.now() + (SESSION_REFRESH_S - 60) * 1000));
@@ -110,7 +111,7 @@ describe("auth session registry", () => {
 
   it("keeps the token unless the session is known dead (D1 errors never sign out)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const sid = await createSession(db, "u1");
+    const sid = await createSession(db, "u1", "siwe");
     expect(keepsToken(await sessionState(async () => db, sid, "u1"))).toBe(true);
     await revokeSession(db, sid);
     expect(keepsToken(await sessionState(async () => db, sid, "u1"))).toBe(false);
@@ -118,5 +119,15 @@ describe("auth session registry", () => {
     const dbDown = async (): Promise<Db> => { throw new Error("no D1 binding"); };
     expect(await sessionState(dbDown, sid, "u1")).toBe("unknown");
     expect(keepsToken(await sessionState(dbDown, sid, "u1"))).toBe(true);
+  });
+
+  it("revokeUserSessionsByMethod ends only that user's sessions of that sign-in method", async () => {
+    const wallet = await createSession(db, "u1", "siwe");
+    const github = await createSession(db, "u1", "github");
+    const otherUser = await createSession(db, "u2", "siwe");
+    expect(await revokeUserSessionsByMethod(db, "u1", "siwe")).toBe(1);
+    expect(await touchSession(db, wallet, "u1")).toBe("dead");
+    expect(await touchSession(db, github, "u1")).toBe("live");
+    expect(await touchSession(db, otherUser, "u2")).toBe("live");
   });
 });

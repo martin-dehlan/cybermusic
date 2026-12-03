@@ -29,13 +29,14 @@ test("sign-out revokes the session: the old cookie no longer works", async ({ re
   await request.post("/api/auth/callback/siwe", { form: { csrfToken, message, signature }, maxRedirects: 0 });
   expect((await (await request.get("/api/auth/session")).json())?.user?.id).toBeTruthy();
 
-  const stolen = (await request.storageState()).cookies.find((c) => c.name === COOKIE)?.value;
-  expect(stolen).toBeTruthy();
+  // http://localhost: authjs.session-token; https (preview): __Secure-authjs.session-token
+  const session = (await request.storageState()).cookies.find((c) => c.name.endsWith(COOKIE));
+  expect(session?.value).toBeTruthy();
 
   await request.post("/api/auth/signout", { form: { csrfToken }, maxRedirects: 0 });
 
   // Replay the pre-sign-out cookie from a fresh client.
-  const replay = await pwRequest.newContext({ baseURL, extraHTTPHeaders: { cookie: `${COOKIE}=${stolen}` } });
+  const replay = await pwRequest.newContext({ baseURL, extraHTTPHeaders: { cookie: `${session!.name}=${session!.value}` } });
   try {
     expect(await (await replay.get("/api/auth/session")).json()).toBeNull();
     expect((await replay.post("/api/songs", { data: newSong })).status()).toBe(401);
