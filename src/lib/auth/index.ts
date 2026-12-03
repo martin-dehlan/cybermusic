@@ -73,7 +73,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       }
 
       if (trigger === "update" && token.userId) {
-        // e.g. after linking a wallet: re-read what the session shows.
+        // After linking/unlinking a wallet (client calls update({}); its payload is ignored):
+        // re-read what the session shows from the database.
         const db = await getDb();
         const row = await db.first<{ address: string | null }>("SELECT address FROM users WHERE id = ?", token.userId);
         token.address = row?.address ?? undefined;

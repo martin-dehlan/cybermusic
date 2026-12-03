@@ -6,6 +6,7 @@ import { connectWalletSchema } from "@/lib/auth/schemas";
 import { requireUserId } from "@/lib/api-auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { expectedSiweSite, isUniqueViolation, verifySiweProof } from "@/lib/auth/siwe";
+import { hasNonWalletSignIn } from "@/lib/auth/identities";
 
 const LINKED_ELSEWHERE = "Wallet already linked to another account";
 
@@ -32,4 +33,24 @@ export const PUT = withErrors(async (req) => {
     throw err;
   }
   return NextResponse.json({ success: true, address });
+});
+
+/**
+ * Unlink the account's wallet. Refused when the wallet is the only way to sign in: the account
+ * would be unreachable. Signing in with that wallet later creates a new, separate account.
+ */
+export const DELETE = withErrors(async (req) => {
+  await rateLimit(req as NextRequest, { limit: 10, windowMs: 60_000, scope: "unlink-wallet" });
+  const userId = await requireUserId();
+  const db = await getDb();
+
+  const user = await db.first<{ address: string | null }>("SELECT address FROM users WHERE id = ?", userId);
+  if (!user) throw Unauthorized();
+  if (!user.address) return NextResponse.json({ success: true, address: null });
+  if (!(await hasNonWalletSignIn(db, userId))) {
+    throw Conflict("This wallet is your only way to sign in. Add another login before unlinking it.");
+  }
+
+  await db.run("UPDATE users SET address = NULL WHERE id = ?", userId);
+  return NextResponse.json({ success: true, address: null });
 });

@@ -61,6 +61,11 @@ export function WalletSignIn() {
   return <WalletSlot kind="sign-in" props={EMPTY} className="min-h-10" />;
 }
 
+/** Own-profile wallet settings: link or unlink a wallet. */
+export function WalletLink() {
+  return <WalletSlot kind="link-wallet" props={EMPTY} className="min-h-10" />;
+}
+
 export function MintPanel(props: { song: Song; tracks: Track[] }) {
   return <WalletSlot kind="mint" props={props} />;
 }

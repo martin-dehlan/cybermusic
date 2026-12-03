@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import type { Db } from "@/lib/db";
 import { memoryDb } from "@/lib/testing/memory-db";
-import { resolveOAuthUser, resolveWalletUser } from "./identities";
+import { hasNonWalletSignIn, resolveOAuthUser, resolveWalletUser } from "./identities";
 
 describe("resolveOAuthUser", () => {
   let db: Db;
@@ -45,5 +45,16 @@ describe("resolveWalletUser", () => {
     const a = await resolveWalletUser(db, "0xabc");
     const b = await resolveWalletUser(db, "0xabc");
     expect(b.id).toBe(a.id);
+  });
+});
+
+describe("hasNonWalletSignIn", () => {
+  it("is false for a wallet-only account and true once it has an OAuth identity", async () => {
+    const db = memoryDb();
+    const wallet = await resolveWalletUser(db, "0x00000000000000000000000000000000000000aa");
+    expect(await hasNonWalletSignIn(db, wallet.id)).toBe(false);
+
+    const oauth = await resolveOAuthUser(db, "github", "42", "Ada");
+    expect(await hasNonWalletSignIn(db, oauth)).toBe(true);
   });
 });
