@@ -137,3 +137,34 @@ test("browser: link a wallet on the own profile, then unlink it", async ({ page,
   await expect(wallet.getByRole("status")).toHaveText(/wallet unlinked/i);
   expect((await (await page.request.get("/api/auth/session")).json())?.user?.address).toBeUndefined();
 });
+
+test("browser: unlinking the wallet this device signed in with signs it out, with a notice", async ({ page, request, baseURL }) => {
+  test.setTimeout(60_000);
+  const userId = randomUUID();
+  addOAuthIdentity(userId, `gh-${userId}`);
+  const account = privateKeyToAccount(generatePrivateKey());
+  const linked = await request.put("/api/users/connect-wallet", {
+    headers: await sessionHeaders(userId, { "content-type": "application/json" }),
+    data: await proofFor(request, baseURL!, account, "link-wallet"),
+  });
+  expect(linked.status()).toBe(200);
+
+  // Sign in on this "device" with the wallet (same account, method 'siwe').
+  await installMockWallet(page, account);
+  const firstSession = page.waitForResponse((r) => r.url().includes("/api/auth/session"));
+  await page.goto("/login");
+  await firstSession;
+  await page.getByRole("main").getByRole("button", { name: /connect wallet/i }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /e2e wallet/i }).click();
+  await page.getByRole("button", { name: /sign in with wallet/i }).click();
+  await expect
+    .poll(async () => (await (await page.request.get("/api/auth/session")).json())?.user?.id, { timeout: 15_000 })
+    .toBe(userId);
+
+  await page.goto(`/profile/${userId}`);
+  await page.getByRole("region", { name: "Wallet" }).getByRole("button", { name: /unlink wallet/i }).click();
+
+  await expect(page).toHaveURL(/\/login\?reason=wallet-unlinked/, { timeout: 15_000 });
+  await expect(page.getByRole("status")).toHaveText(/this device was signed in with it/i);
+  expect(await (await page.request.get("/api/auth/session")).json()).toBeNull();
+});

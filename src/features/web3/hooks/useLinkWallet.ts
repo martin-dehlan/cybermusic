@@ -68,7 +68,12 @@ export function useLinkWallet() {
         setError(failureText(res.status, "unlink"));
         return false;
       }
-      await refreshSession();
+      const session = await refreshSession();
+      if (!session) {
+        // This device was signed in with the wallet just unlinked, so its session ended too.
+        window.location.assign("/login?reason=wallet-unlinked");
+        return true;
+      }
       setStatus(UNLINKED);
       return true;
     } catch (err) {
