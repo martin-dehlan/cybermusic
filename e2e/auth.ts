@@ -8,6 +8,10 @@ import { encode } from "next-auth/jwt";
  * session cookies minted here are valid there and nowhere else.
  */
 export const E2E_AUTH_SECRET = "e2e-only-auth-secret-not-used-outside-playwright";
+/** Dummy GitHub OAuth app for the e2e server: the login page shows GitHub, and the sign-in
+ * redirect can be checked (#96). Never reaches GitHub in a test. */
+export const E2E_GITHUB_CLIENT_ID = "e2e-github-client-id";
+export const E2E_GITHUB_CLIENT_SECRET = "e2e-github-client-secret";
 
 /** The e2e server's SQLite file (playwright.config.ts passes it as CYBERMUSIC_DB_PATH). */
 export const E2E_DB_PATH = path.resolve(process.cwd(), "db", "e2e-test.sqlite");

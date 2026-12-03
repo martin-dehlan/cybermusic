@@ -17,7 +17,8 @@
     "contracts:install": "npm --prefix contracts ci",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "cf:deploy:preview": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf:deploy:preview": "node scripts/check-worker-secrets.mjs cybermusic-preview && opennextjs-cloudflare build && opennextjs-cloudflare deploy && npm run smoke:preview",
+    "smoke:preview": "node scripts/smoke-oauth.mjs https://cybermusic-preview.cyb4rmusicclub.workers.dev",
     "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
