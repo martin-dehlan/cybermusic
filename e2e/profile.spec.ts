@@ -49,6 +49,11 @@ test("public profile page: /profile/<id> renders through the static shell", asyn
   await expect(page.getByRole("button", { name: /edit profile/i })).toHaveCount(0);
 });
 
+test("profile page: a malformed id shows not found", async ({ page }) => {
+  await page.goto("/profile/%E0%A4%A");
+  await expect(page.getByRole("heading", { name: /profile not found/i })).toBeVisible({ timeout: 15_000 });
+});
+
 test("profile page: unknown id shows not found", async ({ page }) => {
   await page.goto(`/profile/${randomUUID()}`);
   await expect(page.getByRole("heading", { name: /profile not found/i })).toBeVisible({ timeout: 15_000 });
@@ -65,6 +70,12 @@ test("own profile: edit name, bio and avatar", async ({ page, context, baseURL }
   await context.addCookies([await sessionCookie(id, baseURL!)]);
 
   await page.goto(`/profile/${id}`);
+  // Cancel returns focus to the Edit profile button; opening focuses the first field.
+  await page.getByRole("button", { name: /edit profile/i }).click();
+  await expect(page.getByLabel("Display name")).toBeFocused();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: /edit profile/i })).toBeFocused();
+
   await page.getByRole("button", { name: /edit profile/i }).click();
   await page.getByLabel("Display name").fill("Hedy");
   await page.getByLabel("Bio").fill("Writes songs at night");
@@ -73,6 +84,8 @@ test("own profile: edit name, bio and avatar", async ({ page, context, baseURL }
 
   await expect(page.getByRole("heading", { level: 1, name: "Hedy" })).toBeVisible();
   await expect(page.getByText("Writes songs at night")).toBeVisible();
+  // The navbar shows the new name (session refreshed from the database).
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Hedy" })).toBeVisible();
   expect(await (await page.request.get(`/api/users/${id}`)).json()).toMatchObject({ name: "Hedy", avatar: "Piano" });
 
   // Plain /profile is your own profile.

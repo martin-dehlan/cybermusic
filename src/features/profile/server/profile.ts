@@ -26,6 +26,7 @@ export async function getPublicProfile(db: Db, id: string): Promise<PublicProfil
 export async function updateProfile(db: Db, userId: string, update: ProfileUpdate): Promise<boolean> {
   // Column names come from this fixed list, never from the request.
   const columns = (["name", "bio", "avatar"] as const).filter((k) => update[k] !== undefined);
+  if (columns.length === 0) return true;
   const { changes } = await db.run(
     `UPDATE users SET ${columns.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`,
     ...columns.map((c) => update[c] ?? null),

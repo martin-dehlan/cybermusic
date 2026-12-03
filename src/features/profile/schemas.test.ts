@@ -24,7 +24,10 @@ describe("profileUpdateSchema", () => {
     expect(parse({ bio: "line one\nline two" }).success).toBe(true);
     expect(parse({ bio: "bell\u0007" }).success).toBe(false);
     expect(parse({ name: "two\nlines" }).success).toBe(false);
-    expect(parse({ name: "evil‮txt.exe" }).success).toBe(false);
+    expect(parse({ name: "evil\u202Etxt.exe" }).success).toBe(false);
+    expect(parse({ name: "\u200B\u200B" }).success).toBe(false);
+    expect(parse({ name: "a\u200Fb" }).success).toBe(false);
+    expect(parse({ bio: "zero\uFEFFwidth" }).success).toBe(false);
   });
 
   it("only accepts instrument avatars", () => {

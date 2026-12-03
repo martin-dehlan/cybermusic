@@ -1,10 +1,10 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { INSTRUMENTS, type Instrument } from "@/types";
 import { BIO_MAX, NAME_MAX, type PublicProfile } from "../schemas";
 import { INSTRUMENT_LABELS } from "../instruments";
-import { saveProfile } from "../hooks/useProfile";
+import { useSaveProfile } from "../hooks/useProfile";
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black";
 
@@ -14,7 +14,11 @@ export function EditProfile({ profile, onSaved, onCancel }: {
   onSaved: (p: PublicProfile) => void;
   onCancel: () => void;
 }) {
-  const ids = { name: useId(), bio: useId(), bioCount: useId(), result: useId() };
+  const ids = { name: useId(), nameHint: useId(), bio: useId(), bioCount: useId(), result: useId() };
+  const saveProfile = useSaveProfile();
+  const nameRef = useRef<HTMLInputElement>(null);
+  // Opening the form moves focus into it (the Edit button that had focus is gone).
+  useEffect(() => nameRef.current?.focus(), []);
   const [name, setName] = useState(profile.name ?? "");
   const [bio, setBio] = useState(profile.bio ?? "");
   const [avatar, setAvatar] = useState<Instrument | null>((profile.avatar as Instrument | null) ?? null);
@@ -37,13 +41,15 @@ export function EditProfile({ profile, onSaved, onCancel }: {
         <label htmlFor={ids.name} className="block text-sm font-medium">Display name</label>
         <input
           id={ids.name}
+          ref={nameRef}
+          aria-describedby={ids.nameHint}
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={NAME_MAX}
           autoComplete="nickname"
           className={`w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm ${FOCUS}`}
         />
-        <p className="text-xs text-zinc-400">Leave empty to show your wallet address or initial.</p>
+        <p id={ids.nameHint} className="text-xs text-zinc-400">Leave empty to show your wallet address or initial.</p>
       </div>
 
       <div className="space-y-1.5">
@@ -118,7 +124,7 @@ function AvatarChoice({ name, label, checked, onSelect, children }: {
       {/* Transparent layer over the choice: the native radio is the click target and keeps keyboard use. */}
       <input type="radio" name={name} checked={checked} onChange={onSelect} className="peer absolute inset-0 size-full cursor-pointer opacity-0" />
       <span className="sr-only">{label}</span>
-      <span className="block rounded-full ring-offset-2 ring-offset-black peer-checked:ring-2 peer-checked:ring-white peer-focus-visible:ring-2 peer-focus-visible:ring-zinc-400 transition">
+      <span className="block rounded-full ring-offset-2 ring-offset-black peer-checked:ring-2 peer-checked:ring-white peer-focus-visible:outline-2 peer-focus-visible:outline-dashed peer-focus-visible:outline-offset-4 peer-focus-visible:outline-white transition">
         {children}
       </span>
     </label>

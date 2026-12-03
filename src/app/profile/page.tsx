@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/features/auth/hooks/useAuth";
@@ -21,22 +21,46 @@ const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
 // browser; plain /profile shows your own.
 function idFromPath(pathname: string | null): string | null {
   const m = pathname?.match(/^\/profile\/([^/]+)\/?$/);
-  return m ? decodeURIComponent(m[1]) : null;
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return m[1]; // malformed escape (e.g. %E0): look it up as is, which shows "not found"
+  }
 }
 
 const displayNameOf = (p: PublicProfile) =>
   p.name ?? (p.address ? `${p.address.slice(0, 6)}…${p.address.slice(-4)}` : "Anonymous");
 
 export default function ProfilePage() {
-  const { userId, address: ownAddress, isLoading: authLoading } = useAuth();
+  const { userId } = useAuth();
   const pathId = idFromPath(usePathname());
   const profileId = pathId ?? userId;
+  // key: moving from one profile to another starts fresh (no stale profile, edit form closed).
+  return <ProfileView key={profileId ?? ""} pathId={pathId} profileId={profileId} />;
+}
+
+function ProfileView({ pathId, profileId }: { pathId: string | null; profileId: string | null }) {
+  const { userId, address: ownAddress, isLoading: authLoading } = useAuth();
   const isOwnProfile = !!userId && userId === profileId;
+  const [editing, setEditing] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const focusEditButton = useRef(false);
+  // After save or cancel the form is gone: give focus back to the Edit profile button.
+  useEffect(() => {
+    if (!editing && focusEditButton.current) {
+      focusEditButton.current = false;
+      editButton.current?.focus();
+    }
+  }, [editing]);
+  const closeEditor = useCallback(() => {
+    focusEditButton.current = true;
+    setEditing(false);
+  }, []);
 
   // Own profile: reload when the linked wallet changes (Wallet section below). Wait for the
   // session first, or own profiles would load twice.
   const { state, retry, replace } = useProfile(authLoading ? null : profileId, isOwnProfile ? ownAddress ?? "" : null);
-  const [editing, setEditing] = useState(false);
 
   if (!pathId && !authLoading && !userId) {
     return (
@@ -93,6 +117,7 @@ export default function ProfilePage() {
         {isOwnProfile && !editing && (
           <div className="flex flex-col items-end gap-3">
             <button
+              ref={editButton}
               type="button"
               onClick={() => setEditing(true)}
               className={`px-3 py-1.5 border border-zinc-700 rounded-lg text-sm hover:bg-zinc-800 transition ${FOCUS}`}
@@ -111,9 +136,9 @@ export default function ProfilePage() {
             profile={profile}
             onSaved={(p) => {
               replace(p);
-              setEditing(false);
+              closeEditor();
             }}
-            onCancel={() => setEditing(false)}
+            onCancel={closeEditor}
           />
         </section>
       )}
@@ -150,43 +175,62 @@ function ProfileSkeleton() {
   );
 }
 
-/** The user's songs and contributions, as before. */
-function ProfileSongs({ profileId }: { profileId: string }) {
-  const [songs, setSongs] = useState<Song[]>([]);
-  const [contributions, setContributions] = useState<Song[]>([]);
-  const [tab, setTab] = useState<"songs" | "contributions">("songs");
+type ListState = { kind: "loading" } | { kind: "error" } | { kind: "ready"; songs: Song[] };
 
+function useSongList(url: string, attempt: number): ListState {
+  const [state, setState] = useState<ListState>({ kind: "loading" });
   useEffect(() => {
-    fetch(`/api/songs?creator=${encodeURIComponent(profileId)}`)
-      .then((r) => r.json())
-      .then(setSongs)
-      .catch(() => {});
-    fetch(`/api/users/${encodeURIComponent(profileId)}/contributions`)
-      .then((r) => r.json())
-      .then(setContributions)
-      .catch(() => {});
-  }, [profileId]);
+    let live = true;
+    fetch(url)
+      .then(async (r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        const songs = (await r.json()) as Song[];
+        if (live) setState({ kind: "ready", songs });
+      })
+      .catch(() => live && setState({ kind: "error" }));
+    return () => {
+      live = false;
+    };
+  }, [url, attempt]);
+  return state;
+}
+
+/** The user's songs and contributions. */
+function ProfileSongs({ profileId }: { profileId: string }) {
+  const [attempt, setAttempt] = useState(0);
+  const songs = useSongList(`/api/songs?creator=${encodeURIComponent(profileId)}`, attempt);
+  const contributions = useSongList(`/api/users/${encodeURIComponent(profileId)}/contributions`, attempt);
+  const [tab, setTab] = useState<"songs" | "contributions">("songs");
 
   const tabClass = (on: boolean) =>
     `px-4 py-2 rounded-lg text-sm font-medium transition ${FOCUS} ${on ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-white"}`;
+  const count = (s: ListState) => (s.kind === "ready" ? ` (${s.songs.length})` : "");
+  const shown = tab === "songs" ? songs : contributions;
 
   return (
     <>
       <div className="flex gap-2 mb-6">
         <button type="button" onClick={() => setTab("songs")} aria-pressed={tab === "songs"} className={tabClass(tab === "songs")}>
-          Songs ({songs.length})
+          Songs{count(songs)}
         </button>
         <button type="button" onClick={() => setTab("contributions")} aria-pressed={tab === "contributions"} className={tabClass(tab === "contributions")}>
-          Contributions ({contributions.length})
+          Contributions{count(contributions)}
         </button>
       </div>
-      {tab === "songs" &&
-        (songs.length > 0 ? <SongList songs={songs} /> : <p className="text-zinc-400 text-center py-12">No songs yet</p>)}
-      {tab === "contributions" &&
-        (contributions.length > 0 ? (
-          <SongList songs={contributions} />
+      {shown.kind === "loading" && <Skeleton className="h-32" />}
+      {shown.kind === "error" && (
+        <div className="text-center py-12 space-y-3">
+          <p className="text-sm text-zinc-400">This list could not be loaded.</p>
+          <button type="button" onClick={() => setAttempt((n) => n + 1)} className={`px-4 py-2 border border-zinc-700 rounded-lg text-sm hover:bg-zinc-800 transition ${FOCUS}`}>
+            Try again
+          </button>
+        </div>
+      )}
+      {shown.kind === "ready" &&
+        (shown.songs.length > 0 ? (
+          <SongList songs={shown.songs} />
         ) : (
-          <p className="text-zinc-400 text-center py-12">No contributions yet</p>
+          <p className="text-zinc-400 text-center py-12">{tab === "songs" ? "No songs yet" : "No contributions yet"}</p>
         ))}
     </>
   );

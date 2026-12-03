@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
 import type { ProfileUpdate, PublicProfile } from "../schemas";
 
 export type ProfileState =
@@ -42,14 +43,29 @@ export function useProfile(id: string | null, reloadKey?: unknown) {
 }
 
 function failureText(status: number): string {
-  if (status === 400) return "Check the highlighted fields and try again.";
+  if (status === 400) return "Remove invisible or special characters (such as tabs or direction marks), then save again.";
   if (status === 401) return "Your session ended. Sign in again, then save.";
   if (status === 429) return "Too many changes at once. Wait a minute, then save again.";
   return "Your profile could not be saved. Please try again.";
 }
 
-/** Save the signed-in user's own profile. */
-export async function saveProfile(update: ProfileUpdate): Promise<{ ok: true; profile: PublicProfile } | { ok: false; message: string }> {
+/**
+ * Save the signed-in user's own profile, then refresh the session so the navbar shows the new
+ * name (update({}) POSTs and the jwt callback re-reads the name; see src/lib/auth/index.ts).
+ */
+export function useSaveProfile() {
+  const { update } = useSession();
+  return useCallback(
+    async (patch: ProfileUpdate) => {
+      const result = await saveProfile(patch);
+      if (result.ok) await update({}).catch(() => {});
+      return result;
+    },
+    [update]
+  );
+}
+
+async function saveProfile(update: ProfileUpdate): Promise<{ ok: true; profile: PublicProfile } | { ok: false; message: string }> {
   try {
     const res = await fetch("/api/users/me", {
       method: "PATCH",

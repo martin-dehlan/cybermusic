@@ -12,7 +12,7 @@ export function Avatar({
   displayName: string;
   size?: keyof typeof SIZES;
 }) {
-  if (avatar && avatar in INSTRUMENT_LABELS) {
+  if (avatar && Object.hasOwn(INSTRUMENT_LABELS, avatar)) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- static asset, no optimizer on Workers
       <img
