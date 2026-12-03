@@ -91,10 +91,10 @@ export default function LoginPage() {
 
         <p className="text-[11px] text-zinc-600 text-center leading-relaxed">
           {hasGitHub !== false && (
-            <>
+            <span className={hasGitHub ? "" : "invisible"} aria-hidden={!hasGitHub}>
               No wallet? No problem. You can collaborate with a GitHub login.
               <br />
-            </>
+            </span>
           )}
           A wallet is only needed to mint NFTs.
         </p>

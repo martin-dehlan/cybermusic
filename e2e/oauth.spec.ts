@@ -24,6 +24,7 @@ test("login page without GitHub configured: no GitHub option", async ({ page }) 
   await page.goto("/login");
   await providers;
   await expect(page.getByRole("main").getByRole("button", { name: /connect wallet/i })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole("button", { name: /continue with github/i })).toHaveCount(0);
+  // getByText also counts hidden copies (aria-hidden while loading), so this fails if the block stays.
+  await expect(page.getByText(/continue with github/i)).toHaveCount(0);
   await expect(page.getByText(/github login/i)).toHaveCount(0);
 });
