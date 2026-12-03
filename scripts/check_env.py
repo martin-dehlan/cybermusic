@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# skills@64f6ae5 (managed by skills/sync.sh, edit it there)
+# skills@c6f9609 (managed by skills/sync.sh, edit it there)
 """Env guard: no secret in a value a client can read, no secret left in a file a script wrote.
 
 The rules are git-workflow, references/env-files.md. Values are never printed: a finding names
@@ -164,6 +164,11 @@ def check_names(names, source, from_env):
 
 
 def main(argv):
+    # A finding holds "→". A Windows pipe encodes with the ANSI code page (cp1252), where print
+    # then raises UnicodeEncodeError: exit 1 and a traceback, no finding. UTF-8 everywhere.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     opts, flags, names, source = list(argv), set(), [], None
     while opts:
         a = opts.pop(0)
