@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the web layers step diffs against the base branch
 
       - uses: actions/setup-node@v4
         with:
@@ -27,6 +29,15 @@ jobs:
 
       - name: Typecheck
         run: npx tsc --noEmit
+
+      # No secret in a NEXT_PUBLIC_ value (skills: git-workflow, Env files)
+      - name: Env guard
+        run: python3 scripts/check_env.py
+
+      # Layers and the server/client boundary on the changed files (skills: next-feature-stack)
+      - name: Web layers
+        if: github.event_name == 'pull_request'
+        run: node scripts/check_web_layers.mjs origin/${{ github.base_ref }}
 
       - name: Lint
         run: npm run lint

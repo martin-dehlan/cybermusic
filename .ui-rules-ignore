@@ -1,0 +1,5 @@
+# check_web_ui_rules.mjs and the edit hook skip these path prefixes.
+# The app has no colour tokens yet (globals.css defines background and foreground only), so the
+# UI rules would flag about 320 existing lines and push every edit into unrelated restyling.
+# Remove a prefix once that area uses the tokens of DESIGN.md (follow-up issue).
+src/
