@@ -30,4 +30,4 @@ keep the lanes from colliding.
 - Branch per concept (`feat/`, `fix/`, `chore/`, `docs/`, `refactor/`), Conventional Commits.
 - `npm run ci` green; `npm run test:e2e` when routes, auth or pages changed.
 - pr-reviewer before opening; `Closes #n` in the body.
-- GitHub CI does not start jobs on this repo; local CI is the gate.
+- GitHub CI (`.github/workflows/ci.yml`) and `npm run ci` locally both gate a merge.

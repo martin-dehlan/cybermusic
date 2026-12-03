@@ -1,23 +1,14 @@
 name: OSV-Scanner
 
-# Dependency-vulnerability SAST. OSV-Scanner reads pubspec.lock (pub
-# ecosystem) and the GitHub Actions pins, and reports known vulnerabilities
-# from the OSV database. CodeQL is not used here — it has no Dart support.
+# Dependency-vulnerability SAST. OSV-Scanner reads the npm lockfiles (package-lock.json,
+# contracts/package-lock.json) and the GitHub Actions pins, and reports known vulnerabilities
+# from the OSV database.
 #
 #   - On PRs: scan only NEW vulnerabilities the branch introduces (fails the PR).
 #   - Weekly, on a release tag, or by hand: scan ALL known vulnerabilities.
 #
-# SARIF upload is off. The reusable workflows default `upload-sarif: true`,
-# which pushes results to Security > Code Scanning — a GitHub Advanced
-# Security feature that a *private* repo has to pay for. Without it the
-# upload step hard-fails ("Code scanning is not enabled for this
-# repository") and reds the check even when the scan itself found nothing,
-# which is exactly what it was doing.
-#
-# `fail-on-vuln` is independent of the upload, so the gate is unaffected:
-# a real vulnerability still fails the run, it just reports in the job log
-# instead of the Security tab. If this repo goes public — or buys GHAS —
-# flip both inputs back to true to get the dashboard back.
+# SARIF upload is off: results go to the job log. This repo is public, so the Security tab
+# (upload-sarif: true) would be free; turn it on if you want the dashboard.
 
 on:
   pull_request:
