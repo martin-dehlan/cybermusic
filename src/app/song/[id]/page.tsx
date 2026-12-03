@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useApi } from "@/features/songs/hooks/useApi";
+import { mayBeMinted } from "@/features/songs/minted";
 import { AddTrackDialog } from "@/features/songs/components/AddTrackDialog";
 import { MintPanel } from "@/features/web3/lazy";
 import { ExportPanel } from "@/features/songs/components/ExportPanel";
@@ -206,7 +207,7 @@ export default function SongDetail() {
             </svg>
             Remix
           </button>
-          {isOwner && song.status !== "minted" && (
+          {isOwner && !mayBeMinted(song.status, song.metaUrl) && (
             <button
               onClick={() => setShowAddTrack(true)}
               className="px-4 py-2 bg-green-600 hover:bg-green-500 rounded-lg text-sm font-medium transition"

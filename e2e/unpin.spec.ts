@@ -115,6 +115,7 @@ test("a song with NFT metadata counts as possibly minted (#104): files and track
   // The token's metadata lists every track's audio: no retake, no track delete.
   expect((await request.put(`/api/tracks/${track.id}/upload`, { headers: AUTH, data: { ipfsUrl: mix.url } })).status()).toBe(409);
   expect((await request.delete(`/api/tracks/${track.id}`, { headers: AUTH })).status()).toBe(409);
+  expect((await request.post("/api/tracks", { headers: AUTH, data: { songId: s.id, instrument: "Drums" } })).status()).toBe(409);
   const retried = await uploadMetadata(request, AUTH);
   expect((await patch({ meta_url: retried.url })).status()).toBe(200); // a retried mint writes it again
   expect((await patch({ status: "minted" })).status()).toBe(200);

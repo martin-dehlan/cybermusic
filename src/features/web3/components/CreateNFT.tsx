@@ -19,7 +19,7 @@ export function CreateNFT({ song, tracks }: CreateNFTProps) {
   const { mixing, progress, mixTracks } = useAudioMixer();
   const { uploading, uploadFile, uploadJson } = useIpfs();
   const { mint, isPending, isConfirming, isSuccess, txHash } = useContract();
-  const { updateSong } = useApi();
+  const { fetchSong, updateSong } = useApi();
 
   // Resume where the song is: metadata written → mint step; minted → done (#104).
   const [step, setStep] = useState(song.status === "meta" || song.metaUrl ? 3 : 1);
@@ -41,7 +41,9 @@ export function CreateNFT({ song, tracks }: CreateNFTProps) {
   const handleMix = async () => {
     setError(null);
     try {
-      const trackUrls = uploadedTracks.map((t) => t.ipfsUrl!);
+      // Fresh rows: a collaborator may have replaced a take since the page loaded.
+      const fresh = await fetchSong(song.id);
+      const trackUrls = (fresh.tracks ?? []).filter((t) => t.ipfsUrl).map((t) => t.ipfsUrl!);
       const blob = await mixTracks({ trackUrls, duration: song.duration });
       const { url } = await uploadFile(blob);
       await updateSong(song.id, { status: "uploaded", ipfs_url: url } as never);
@@ -56,26 +58,28 @@ export function CreateNFT({ song, tracks }: CreateNFTProps) {
   const handleMetadata = async () => {
     if (!mixUrl) return setStep(1);
     setError(null);
-    const metadata = {
-      name: song.name,
-      description: `Collaborative song created on Cybermusic`,
-      duration: song.duration,
-      bpm: song.bpm,
-      image: song.image,
-      audio: mixUrl,
-      external_url: "https://cybermusic.app",
-      attributes: [
-        { trait_type: "BPM", value: song.bpm },
-        { trait_type: "Duration", value: song.duration },
-        { trait_type: "Tracks", value: uploadedTracks.length },
-      ],
-      tracks: uploadedTracks.map((t) => ({
-        instrument: t.instrument,
-        audio: t.ipfsUrl,
-      })),
-    };
-
     try {
+      // Fresh rows: the metadata must list the takes that are pinned now, not at page load.
+      const fresh = await fetchSong(song.id);
+      const takes = (fresh.tracks ?? []).filter((t) => t.ipfsUrl);
+      const metadata = {
+        name: fresh.name,
+        description: `Collaborative song created on Cybermusic`,
+        duration: fresh.duration,
+        bpm: fresh.bpm,
+        image: fresh.image,
+        audio: mixUrl,
+        external_url: "https://cybermusic.app",
+        attributes: [
+          { trait_type: "BPM", value: fresh.bpm },
+          { trait_type: "Duration", value: fresh.duration },
+          { trait_type: "Tracks", value: takes.length },
+        ],
+        tracks: takes.map((t) => ({
+          instrument: t.instrument,
+          audio: t.ipfsUrl,
+        })),
+      };
       const { url } = await uploadJson(metadata);
       await updateSong(song.id, { status: "meta", meta_url: url } as never);
       setMetadataUri(url);
