@@ -6,6 +6,7 @@ import { useApi } from "@/features/songs/hooks/useApi";
 import { useToast } from "@/components/ui/Toast";
 import type { Song, Track } from "@/types";
 import { IPFS_DELETE_NOTE } from "@/features/storage/schemas";
+import { mayBeMinted } from "../minted";
 import { attachGatewayFallback } from "@/features/storage/gateway";
 
 type SongWithTracks = Song & { tracks?: Pick<Track, "id" | "instrument" | "status" | "ipfsUrl">[] };
@@ -174,7 +175,7 @@ export function SongList({ songs, onDelete }: SongListProps) {
                 >
                   {song.status}
                 </span>
-                {onDelete && (
+                {onDelete && !mayBeMinted(song.status, song.metaUrl) && (
                   <button
                     onClick={(e) => {
                       e.preventDefault();

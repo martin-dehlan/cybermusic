@@ -1,8 +1,7 @@
 import { z } from "zod";
-import { INSTRUMENTS } from "@/types";
+import { INSTRUMENTS, SONG_STATUSES } from "@/types";
 import { instrumentSchema, ipfsUrl } from "@/lib/schemas";
 
-const SONG_STATUS = ["draft", "open", "minted"] as const;
 const TRACK_STATUS = ["open", "editing", "uploaded"] as const;
 
 export const createSongSchema = z.object({
@@ -14,9 +13,9 @@ export const createSongSchema = z.object({
 
 export const patchSongSchema = z
   .object({
-    status: z.enum(SONG_STATUS).optional(),
+    status: z.enum(SONG_STATUSES).optional(),
     ipfs_url: ipfsUrl.optional(),
-    meta_url: z.string().url().max(500).optional(),
+    meta_url: ipfsUrl.optional(),
     name: z.string().trim().min(1).max(200).optional(),
     image: z.string().url().max(500).optional(),
     bpm: z.number().int().min(20).max(300).optional(),

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireUserId } from "@/lib/api-auth";
 import { getDb, toCamel, toCamelAll } from "@/lib/db";
-import { withErrors } from "@/lib/api-error";
+import { withErrors, Conflict, NotFound } from "@/lib/api-error";
+import { mayBeMinted } from "@/features/songs/minted";
 import { parseJson, parseQuery } from "@/lib/api-validate";
 import { createTrackSchema, tracksQuerySchema } from "@/features/songs/schemas";
 import { rateLimit } from "@/lib/rate-limit";
@@ -33,6 +34,10 @@ export const POST = withErrors(async (req) => {
   const { songId, instrument } = await parseJson(req, createTrackSchema);
 
   const db = await getDb();
+  const song = await db.first<{ status: string; meta_url: string | null }>("SELECT status, meta_url FROM songs WHERE id = ?", songId);
+  if (!song) throw NotFound();
+  // A new track could never be filled or removed once the song may be minted (#104).
+  if (mayBeMinted(song.status, song.meta_url)) throw Conflict("A song being minted cannot get new tracks");
   const result = await db.run(
     "INSERT INTO tracks (song_id, instrument, creator_id) VALUES (?, ?, ?)",
     songId,

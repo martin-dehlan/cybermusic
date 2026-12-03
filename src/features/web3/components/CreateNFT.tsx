@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAccount } from "wagmi";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useAudioMixer } from "@/features/daw/hooks/useAudioMixer";
@@ -19,49 +19,74 @@ export function CreateNFT({ song, tracks }: CreateNFTProps) {
   const { mixing, progress, mixTracks } = useAudioMixer();
   const { uploading, uploadFile, uploadJson } = useIpfs();
   const { mint, isPending, isConfirming, isSuccess, txHash } = useContract();
-  const { updateSong } = useApi();
+  const { fetchSong, updateSong } = useApi();
 
-  const [step, setStep] = useState(1);
+  // Resume where the song is: metadata written → mint step; minted → done (#104).
+  const [step, setStep] = useState(song.status === "meta" || song.metaUrl ? 3 : 1);
   const [quantity, setQuantity] = useState(1);
-  const [metadataUri, setMetadataUri] = useState<string | null>(null);
+  const [metadataUri, setMetadataUri] = useState<string | null>(song.metaUrl ?? null);
+  // The mix from step 1: the song prop is not refetched, so the metadata must not read it.
+  const [mixUrl, setMixUrl] = useState<string | null>(song.ipfsUrl ?? null);
+  const [error, setError] = useState<string | null>(null);
 
   const uploadedTracks = tracks.filter((t) => t.ipfsUrl);
 
+  // The transaction confirmed: record it, which freezes the song for good (#104). If this
+  // write fails, the song stays "meta", which the server already treats as possibly minted.
+  useEffect(() => {
+    if (isSuccess) updateSong(song.id, { status: "minted" }).catch(() => {});
+  }, [isSuccess, song.id, updateSong]);
+
   // Step 1: Mix all tracks into one audio file
   const handleMix = async () => {
-    const trackUrls = uploadedTracks.map((t) => t.ipfsUrl!);
-    const blob = await mixTracks({ trackUrls, duration: song.duration });
-
-    const { url } = await uploadFile(blob);
-    await updateSong(song.id, { status: "uploaded", ipfs_url: url } as never);
-    setStep(2);
+    setError(null);
+    try {
+      // Fresh rows: a collaborator may have replaced a take since the page loaded.
+      const fresh = await fetchSong(song.id);
+      const trackUrls = (fresh.tracks ?? []).filter((t) => t.ipfsUrl).map((t) => t.ipfsUrl!);
+      const blob = await mixTracks({ trackUrls, duration: song.duration });
+      const { url } = await uploadFile(blob);
+      await updateSong(song.id, { status: "uploaded", ipfs_url: url } as never);
+      setMixUrl(url);
+      setStep(2);
+    } catch {
+      setError("The mix could not be saved. Try again.");
+    }
   };
 
   // Step 2: Create metadata JSON and upload to IPFS
   const handleMetadata = async () => {
-    const metadata = {
-      name: song.name,
-      description: `Collaborative song created on Cybermusic`,
-      duration: song.duration,
-      bpm: song.bpm,
-      image: song.image,
-      audio: song.ipfsUrl,
-      external_url: "https://cybermusic.app",
-      attributes: [
-        { trait_type: "BPM", value: song.bpm },
-        { trait_type: "Duration", value: song.duration },
-        { trait_type: "Tracks", value: uploadedTracks.length },
-      ],
-      tracks: uploadedTracks.map((t) => ({
-        instrument: t.instrument,
-        audio: t.ipfsUrl,
-      })),
-    };
-
-    const { url } = await uploadJson(metadata);
-    setMetadataUri(url);
-    await updateSong(song.id, { status: "meta", meta_url: url } as never);
-    setStep(3);
+    if (!mixUrl) return setStep(1);
+    setError(null);
+    try {
+      // Fresh rows: the metadata must list the takes that are pinned now, not at page load.
+      const fresh = await fetchSong(song.id);
+      const takes = (fresh.tracks ?? []).filter((t) => t.ipfsUrl);
+      const metadata = {
+        name: fresh.name,
+        description: `Collaborative song created on Cybermusic`,
+        duration: fresh.duration,
+        bpm: fresh.bpm,
+        image: fresh.image,
+        audio: mixUrl,
+        external_url: "https://cybermusic.app",
+        attributes: [
+          { trait_type: "BPM", value: fresh.bpm },
+          { trait_type: "Duration", value: fresh.duration },
+          { trait_type: "Tracks", value: takes.length },
+        ],
+        tracks: takes.map((t) => ({
+          instrument: t.instrument,
+          audio: t.ipfsUrl,
+        })),
+      };
+      const { url } = await uploadJson(metadata);
+      await updateSong(song.id, { status: "meta", meta_url: url } as never);
+      setMetadataUri(url);
+      setStep(3);
+    } catch {
+      setError("The metadata could not be saved. Try again.");
+    }
   };
 
   // Step 3: Mint NFT
@@ -69,6 +94,14 @@ export function CreateNFT({ song, tracks }: CreateNFTProps) {
     if (!metadataUri) return;
     mint(metadataUri, quantity);
   };
+
+  if (song.status === "minted") {
+    return (
+      <div className="mt-8 p-6 bg-zinc-900 border border-zinc-800 rounded-xl text-center text-zinc-400">
+        This song is minted as an NFT.
+      </div>
+    );
+  }
 
   if (uploadedTracks.length === 0) {
     return (
@@ -81,6 +114,11 @@ export function CreateNFT({ song, tracks }: CreateNFTProps) {
   return (
     <div className="mt-8 p-6 bg-zinc-900 border border-zinc-800 rounded-xl">
       <h2 className="text-xl font-bold mb-6">Create NFT</h2>
+      {error && (
+        <p role="alert" className="mb-4 text-sm text-red-400">
+          {error}
+        </p>
+      )}
 
       {/* Stepper indicator */}
       <div className="flex items-center gap-2 mb-8">
@@ -144,7 +182,8 @@ export function CreateNFT({ song, tracks }: CreateNFTProps) {
         <div>
           <h3 className="text-lg font-semibold mb-2">Create Metadata</h3>
           <p className="text-zinc-400 text-sm mb-4">
-            Your song metadata will be stored on IPFS permanently.
+            This stores the song&apos;s NFT metadata on IPFS. After this step the song is locked: it
+            can&apos;t be deleted and its mix and tracks can&apos;t change, because a token may point at them.
           </p>
           <button
             onClick={handleMetadata}

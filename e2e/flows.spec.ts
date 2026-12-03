@@ -1,7 +1,7 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { SEED } from "./global-setup";
 import { sessionHeaders } from "./auth";
-import { uploadAudio } from "./upload-helpers";
+import { uploadAudio, uploadMetadata } from "./upload-helpers";
 
 let AUTH: Record<string, string>;
 test.beforeAll(async () => {
@@ -205,7 +205,7 @@ test.describe("Song delete", () => {
 
     const patch = await request.patch(`/api/songs/${song.id}`, {
       headers: AUTH,
-      data: { status: "minted" },
+      data: { status: "minted", meta_url: (await uploadMetadata(request, AUTH)).url },
     });
     expect(patch.status()).toBe(200);
 

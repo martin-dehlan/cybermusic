@@ -39,6 +39,10 @@ describe("patchSongSchema", () => {
     expect(patchSongSchema.parse({ name: "New" })).toEqual({ name: "New" });
   });
 
+  it("accepts every status of the mint flow", () => {
+    for (const status of ["draft", "open", "uploaded", "meta", "minted"]) expect(patchSongSchema.parse({ status })).toEqual({ status });
+  });
+
   it("rejects unknown status", () => {
     expect(() => patchSongSchema.parse({ status: "bogus" })).toThrow();
   });
