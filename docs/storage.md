@@ -119,9 +119,11 @@ Pinata (`DELETE /v3/files/public/:id`) and its `uploads` row is deleted, which f
   through. The `uploads` row stays (it still counts) until the sweep retries it, and the
   failure is logged and sent to Sentry.
 - **For other lanes:**
-  - account deletion (M1): call `releaseUserUploads(db, pinata, userId)` after deleting
-    the user's songs and tracks and before deleting the user row. The row's ON DELETE
-    CASCADE would drop the upload rows without unpinning.
+  - account deletion (M1, #12, `src/features/account/server/delete-account.ts`): calls
+    `releaseUserUploads(db, pinata, userId)` after deleting the user's songs and tracks and
+    before deleting the user row. The row's ON DELETE CASCADE would drop the upload rows
+    without unpinning. Files a remaining song still uses keep their row, moved to the
+    placeholder account `deleted`.
   - takedown (M6.4): hide or clear the referring rows, then call `releaseCids`.
 - **The UI says what unpinning means:** the delete confirmations say that we stop hosting
   the files, but content on IPFS can stay available from other copies

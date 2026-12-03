@@ -1,0 +1,165 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import type { Db } from "@/lib/db";
+import { memoryDb } from "@/lib/testing/memory-db";
+import type { PinataClient } from "@/features/storage/server/pinata";
+import { mockFileByCid, mockPinata, mockReceive, resetMockStore, verifyMockToken } from "@/features/storage/server/pinata-mock";
+import { completeUpload, createUpload } from "@/features/storage/server/uploads";
+import { markAttached } from "@/features/storage/server/unpin";
+import { DELETED_USER_ID, deleteAccount } from "./delete-account";
+import { exportAccount } from "./export-account";
+
+const NOW = 1_800_000_000;
+
+let db: Db;
+let pinata: PinataClient;
+
+beforeEach(async () => {
+  resetMockStore();
+  db = memoryDb();
+  pinata = mockPinata("http://localhost:3000");
+  await db.run(
+    "INSERT INTO users (id, name, email, auth_provider) VALUES ('ada', 'Ada', 'ada@example.com', 'github'), ('bob', 'Bob', NULL, 'siwe')"
+  );
+  await db.run("INSERT INTO user_identities (provider, provider_account_id, user_id) VALUES ('github', '42', 'ada')");
+  await db.run("INSERT INTO auth_sessions (id, user_id, expires_at, method) VALUES ('sid-1', 'ada', ?, 'github')", NOW + 3600);
+});
+
+async function upload(user: string, fill: number) {
+  const t = await createUpload(db, pinata, user, { kind: "audio", mimeType: "audio/webm", size: 100 }, NOW);
+  const claims = await verifyMockToken(new URL(t.url).searchParams.get("t")!, NOW);
+  const f = await mockReceive(claims!, new Blob([new Uint8Array(100).fill(fill)], { type: "audio/webm" }));
+  const done = await completeUpload(db, pinata, user, t.uploadId, f.id, NOW);
+  await markAttached(db, user, done.url, NOW);
+  return done;
+}
+const song = async (creator: string, status = "open") =>
+  (
+    await db.run(
+      "INSERT INTO songs (name, duration, bpm, image, creator_id, status) VALUES ('s', 60, 120, 'img', ?, ?)",
+      creator,
+      status
+    )
+  ).lastInsertId;
+const track = async (songId: number, creator: string, editor: string | null, status: string, url: string | null = null) =>
+  (
+    await db.run(
+      "INSERT INTO tracks (song_id, instrument, creator_id, editor_id, status, ipfs_url) VALUES (?, 'Bass', ?, ?, ?, ?)",
+      songId,
+      creator,
+      editor,
+      status,
+      url
+    )
+  ).lastInsertId;
+const count = async (sql: string, ...p: unknown[]) => (await db.first<{ n: number }>(sql, ...p))!.n;
+
+describe("deleteAccount", () => {
+  it("deletes a solo song with its files, keeps a shared one under the placeholder", async () => {
+    // Each file goes on its track at once: the next upload's sweep would collect an unused one.
+    const soloFile = await upload("ada", 1);
+    const solo = await song("ada");
+    await track(solo, "ada", "ada", "uploaded", soloFile.url);
+    const sharedFile = await upload("ada", 2);
+    const shared = await song("ada");
+    await track(shared, "ada", "ada", "uploaded", sharedFile.url);
+    await track(shared, "ada", "bob", "editing");
+    await db.run("INSERT INTO comments (song_id, user_id, body) VALUES (?, 'ada', 'mine'), (?, 'bob', 'his')", shared, shared);
+
+    const report = await deleteAccount(db, pinata, "ada", NOW);
+
+    expect(report).toMatchObject({ songsDeleted: 1, songsKept: 1 });
+    expect(report!.unpin.unpinned).toEqual([soloFile.cid]);
+    expect(mockFileByCid(soloFile.cid)).toBeNull();
+    expect(mockFileByCid(sharedFile.cid)).not.toBeNull();
+    expect(await count("SELECT COUNT(*) AS n FROM songs WHERE id = ?", solo)).toBe(0);
+    expect((await db.first<{ creator_id: string }>("SELECT creator_id FROM songs WHERE id = ?", shared))!.creator_id).toBe(DELETED_USER_ID);
+    expect(await count("SELECT COUNT(*) AS n FROM tracks WHERE creator_id = 'ada' OR editor_id = 'ada'")).toBe(0);
+    // Bob's claim and comment stay.
+    expect(await count("SELECT COUNT(*) AS n FROM tracks WHERE editor_id = 'bob'")).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM comments")).toBe(1);
+    // The shared song's file stays counted, under the placeholder.
+    expect(await count("SELECT COUNT(*) AS n FROM uploads WHERE cid = ? AND user_id = ?", sharedFile.cid, DELETED_USER_ID)).toBe(1);
+  });
+
+  it("removes the user, identities, sessions and notifications, and keeps no personal data on the placeholder", async () => {
+    await db.run("INSERT INTO notifications (user_id, type, message) VALUES ('ada', 'x', 'y')");
+    await deleteAccount(db, pinata, "ada", NOW);
+    expect(await count("SELECT COUNT(*) AS n FROM users WHERE id = 'ada'")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM user_identities")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM auth_sessions")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM notifications")).toBe(0);
+    expect(await db.first("SELECT name, email, address, bio, avatar, is_admin FROM users WHERE id = ?", DELETED_USER_ID)).toEqual({
+      name: null,
+      email: null,
+      address: null,
+      bio: null,
+      avatar: null,
+      is_admin: 0,
+    });
+  });
+
+  it("opens a track the user claimed on someone else's song but never uploaded", async () => {
+    const s = await song("bob");
+    const claimed = await track(s, "bob", "ada", "editing");
+    const recorded = await track(s, "bob", "ada", "uploaded", "ipfs://bafyrecorded");
+    await deleteAccount(db, pinata, "ada", NOW);
+    expect(await db.first("SELECT editor_id, status FROM tracks WHERE id = ?", claimed)).toEqual({ editor_id: null, status: "open" });
+    expect(await db.first("SELECT editor_id, status FROM tracks WHERE id = ?", recorded)).toEqual({
+      editor_id: DELETED_USER_ID,
+      status: "uploaded",
+    });
+  });
+
+  it("keeps a minted song even when nobody else worked on it", async () => {
+    const s = await song("ada", "minted");
+    expect(await deleteAccount(db, pinata, "ada", NOW)).toMatchObject({ songsDeleted: 0, songsKept: 1 });
+    expect((await db.first<{ creator_id: string }>("SELECT creator_id FROM songs WHERE id = ?", s))!.creator_id).toBe(DELETED_USER_ID);
+  });
+
+  it("still deletes when Pinata is not configured, keeping the file rows for a later unpin", async () => {
+    const f = await upload("ada", 3);
+    const report = await deleteAccount(db, null, "ada", NOW);
+    expect(report!.unpin.failed).toEqual([f.cid]);
+    expect(await count("SELECT COUNT(*) AS n FROM users WHERE id = 'ada'")).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM uploads WHERE user_id = ?", DELETED_USER_ID)).toBe(1);
+  });
+
+  it("works for a second user too (placeholder already there), and never for the placeholder or a missing user", async () => {
+    await song("ada", "minted");
+    await song("bob", "minted");
+    await deleteAccount(db, pinata, "ada", NOW);
+    expect(await deleteAccount(db, pinata, "bob", NOW)).toMatchObject({ songsKept: 1 });
+    expect(await count("SELECT COUNT(*) AS n FROM songs WHERE creator_id = ?", DELETED_USER_ID)).toBe(2);
+    expect(await deleteAccount(db, pinata, DELETED_USER_ID, NOW)).toBeNull();
+    expect(await deleteAccount(db, pinata, "nobody", NOW)).toBeNull();
+  });
+});
+
+describe("exportAccount", () => {
+  it("exports the user's own rows and no session ids", async () => {
+    const s = await song("ada");
+    await track(s, "ada", "bob", "uploaded", "ipfs://bafybob");
+    const other = await song("bob");
+    await track(other, "bob", "ada", "editing");
+    await db.run("INSERT INTO comments (song_id, user_id, body) VALUES (?, 'ada', 'nice')", other);
+    await upload("ada", 9);
+
+    const data = await exportAccount(db, "ada");
+
+    expect(data!.user).toMatchObject({ id: "ada", name: "Ada", email: "ada@example.com", authProvider: "github" });
+    expect(data!.identities).toEqual([expect.objectContaining({ provider: "github", providerAccountId: "42" })]);
+    expect(data!.sessions).toEqual([expect.objectContaining({ method: "github" })]);
+    expect(JSON.stringify(data)).not.toContain("sid-1");
+    expect(data!.songs.map((x) => x.id)).toEqual([s]);
+    expect(data!.tracks).toEqual([
+      expect.objectContaining({ songId: s, createdByYou: true, recordedByYou: false }),
+      expect.objectContaining({ songId: other, createdByYou: false, recordedByYou: true }),
+    ]);
+    expect(data!.comments).toEqual([expect.objectContaining({ body: "nice" })]);
+    expect(data!.uploads).toHaveLength(1);
+  });
+
+  it("returns null for a missing user", async () => {
+    expect(await exportAccount(db, "nobody")).toBeNull();
+  });
+});

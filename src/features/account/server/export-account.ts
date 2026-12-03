@@ -1,0 +1,53 @@
+import type { Db } from "@/lib/db";
+import { toCamel, toCamelAll } from "@/lib/db";
+
+/**
+ * Data export (#12, GDPR access and portability): everything stored about the user, as
+ * JSON. Session ids are left out (they are credentials); the rest is the user's own rows.
+ * Songs list the ones they created; tracks the ones they created or recorded.
+ */
+export async function exportAccount(db: Db, userId: string) {
+  const user = await db.first(
+    "SELECT id, name, email, address, bio, avatar, auth_provider, is_admin, created_at FROM users WHERE id = ?",
+    userId
+  );
+  if (!user) return null;
+  const [identities, sessions, songs, tracks, comments, notifications, uploads] = await Promise.all([
+    db.all("SELECT provider, provider_account_id, created_at FROM user_identities WHERE user_id = ? ORDER BY created_at", userId),
+    db.all("SELECT method, created_at, expires_at FROM auth_sessions WHERE user_id = ? ORDER BY created_at", userId),
+    db.all(
+      "SELECT id, name, genre, bpm, duration, status, image, ipfs_url, meta_url, plays, created_at FROM songs WHERE creator_id = ? ORDER BY created_at",
+      userId
+    ),
+    db.all(
+      `SELECT id, song_id, instrument, status, ipfs_url, created_at,
+              (creator_id = ?) AS created_by_you, (editor_id = ?) AS recorded_by_you
+       FROM tracks WHERE creator_id = ? OR editor_id = ? ORDER BY created_at`,
+      userId,
+      userId,
+      userId,
+      userId
+    ),
+    db.all("SELECT id, song_id, body, created_at FROM comments WHERE user_id = ? ORDER BY created_at", userId),
+    db.all("SELECT type, message, song_id, read, created_at FROM notifications WHERE user_id = ? ORDER BY created_at", userId),
+    db.all(
+      "SELECT kind, mime_type, status, cid, size, created_at, completed_at FROM uploads WHERE user_id = ? ORDER BY created_at",
+      userId
+    ),
+  ]);
+  return {
+    exportedAt: new Date().toISOString(),
+    user: toCamel(user),
+    identities: toCamelAll(identities),
+    sessions: toCamelAll(sessions),
+    songs: toCamelAll(songs),
+    tracks: toCamelAll(tracks).map((t) => ({
+      ...t,
+      createdByYou: Boolean(t.createdByYou),
+      recordedByYou: Boolean(t.recordedByYou),
+    })),
+    comments: toCamelAll(comments),
+    notifications: toCamelAll(notifications),
+    uploads: toCamelAll(uploads),
+  };
+}
