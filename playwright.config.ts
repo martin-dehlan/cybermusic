@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { E2E_AUTH_SECRET, E2E_DB_PATH } from "./e2e/auth";
+import { E2E_AUTH_SECRET, E2E_DB_PATH, E2E_GITHUB_CLIENT_ID, E2E_GITHUB_CLIENT_SECRET } from "./e2e/auth";
 
 const PORT = process.env.PLAYWRIGHT_PORT ?? "3100";
 const baseURL = `http://localhost:${PORT}`;
@@ -36,6 +36,8 @@ export default defineConfig({
       // Test-only secret so e2e/auth.ts can mint session cookies for seeded users.
       NEXTAUTH_SECRET: E2E_AUTH_SECRET,
       AUTH_SECRET: E2E_AUTH_SECRET,
+      GITHUB_CLIENT_ID: E2E_GITHUB_CLIENT_ID,
+      GITHUB_CLIENT_SECRET: E2E_GITHUB_CLIENT_SECRET,
     },
   },
 });

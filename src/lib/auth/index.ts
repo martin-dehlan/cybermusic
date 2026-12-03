@@ -1,7 +1,7 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import GitHub from "next-auth/providers/github";
 import { getDb, type Db } from "@/lib/db";
+import { githubProvider } from "./providers";
 import { siweProofSchema } from "./schemas";
 import { expectedSiweSite, verifySiweProof } from "./siwe";
 import { rateLimit } from "@/lib/rate-limit";
@@ -18,12 +18,11 @@ async function shownFields(db: Db, userId: string): Promise<{ address?: string; 
   return { address: row?.address ?? undefined, name: row?.name ?? null };
 }
 
-export const { handlers, signIn, signOut, auth } = NextAuth({
+// A function, not an object: the config (and so the provider list) is built per request from
+// the environment the Worker has then, not from whatever process.env held at module load.
+export const { handlers, signIn, signOut, auth } = NextAuth(() => ({
   providers: [
-    GitHub({
-      clientId: process.env.GITHUB_CLIENT_ID,
-      clientSecret: process.env.GITHUB_CLIENT_SECRET,
-    }),
+    ...githubProvider(),
     Credentials({
       id: "siwe",
       name: "Ethereum",
@@ -108,4 +107,4 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     },
   },
   secret: process.env.NEXTAUTH_SECRET,
-});
+}));
