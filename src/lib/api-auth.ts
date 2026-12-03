@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
+import { getDb } from "@/lib/db";
 import { Forbidden, Unauthorized } from "./api-error";
 
 type HeaderSource = Pick<Headers, "get">;
@@ -42,4 +43,16 @@ export async function requireUserId(): Promise<string> {
   const id = await getUserId();
   if (!id) throw Unauthorized();
   return id;
+}
+
+/**
+ * The signed-in user's id, if that user is an admin; 403 otherwise. Read from the database on
+ * every call (not from the session), so revoking admin takes effect at once.
+ */
+export async function requireAdmin(): Promise<string> {
+  const userId = await requireUserId();
+  const db = await getDb();
+  const row = await db.first<{ is_admin: number }>("SELECT is_admin FROM users WHERE id = ?", userId);
+  if (row?.is_admin !== 1) throw Forbidden("Admins only");
+  return userId;
 }
