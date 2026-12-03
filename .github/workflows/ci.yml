@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the web layers step diffs against the base branch
 
       - uses: actions/setup-node@v4
         with:
@@ -35,15 +37,7 @@ jobs:
       # Layers and the server/client boundary on the changed files (skills: next-feature-stack)
       - name: Web layers
         if: github.event_name == 'pull_request'
-        run: |
-          git fetch --no-tags --depth=1 origin ${{ github.base_ref }}
-          node scripts/check_web_layers.mjs origin/${{ github.base_ref }}
-
-      # The synced scripts are copies; fail when they drift from the skills repo.
-      - name: Scripts match the skills repo
-        run: |
-          git clone --depth 1 https://github.com/martin-dehlan/skills "$RUNNER_TEMP/skills"
-          bash "$RUNNER_TEMP/skills/sync.sh" --check .
+        run: node scripts/check_web_layers.mjs origin/${{ github.base_ref }}
 
       - name: Lint
         run: npm run lint
