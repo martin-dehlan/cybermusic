@@ -1,12 +1,22 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
-import { getDb } from "@/lib/db";
+import { getDb, type Db } from "@/lib/db";
 import { siweProofSchema } from "./schemas";
 import { expectedSiweSite, verifySiweProof } from "./siwe";
 import { rateLimit } from "@/lib/rate-limit";
 import { resolveOAuthUser, resolveWalletUser } from "./identities";
 import { SESSION_MAX_AGE_S, createSession, keepsToken, revokeSession, sessionState } from "./sessions";
+
+/** What the session shows about the user, read from the database: wallet and display name. */
+async function shownFields(db: Db, userId: string): Promise<{ address?: string; name: string | null }> {
+  const row = await db.first<{ address: string | null; name: string | null }>(
+    "SELECT address, name FROM users WHERE id = ?",
+    userId
+  );
+  // name null = no display name: the UI falls back to the wallet address.
+  return { address: row?.address ?? undefined, name: row?.name ?? null };
+}
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
@@ -54,11 +64,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         // login. Map the provider account to a stable app user instead.
         const db = await getDb();
         token.userId = await resolveOAuthUser(db, account.provider, account.providerAccountId, user?.name);
-        const row = await db.first<{ address: string | null }>("SELECT address FROM users WHERE id = ?", token.userId);
-        token.address = row?.address ?? undefined;
+        Object.assign(token, await shownFields(db, token.userId as string));
       } else if (user) {
         token.userId = user.id;
-        token.address = (user as { address?: string }).address;
+        Object.assign(token, await shownFields(await getDb(), user.id as string));
       }
 
       // Every JWT is tied to a row in auth_sessions; without a live row it is dead
@@ -73,11 +82,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       }
 
       if (trigger === "update" && token.userId) {
-        // After linking/unlinking a wallet (client calls update({}); its payload is ignored):
-        // re-read what the session shows from the database.
-        const db = await getDb();
-        const row = await db.first<{ address: string | null }>("SELECT address FROM users WHERE id = ?", token.userId);
-        token.address = row?.address ?? undefined;
+        // After linking/unlinking a wallet or editing the profile (client calls update({}); its
+        // payload is ignored): re-read what the session shows from the database.
+        Object.assign(token, await shownFields(await getDb(), token.userId as string));
       }
       return token;
     },
