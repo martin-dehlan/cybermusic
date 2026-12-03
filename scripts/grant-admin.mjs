@@ -2,15 +2,17 @@
 // Grant (or revoke) the admin role for one account. The id is an argument, so no account id
 // is committed to git (#13). There is deliberately no production target yet.
 //
-// Usage:
+// Usage (from the repo checkout; .env.tools lives in the main checkout, see CLAUDE.md):
 //   node scripts/grant-admin.mjs <user id> --target local            # db/cybermusic.sqlite (or CYBERMUSIC_DB_PATH)
-//   set -a; . ./.env.tools; set +a
-//   node scripts/grant-admin.mjs <user id> --target preview          # D1 cybermusic-preview (remote)
+//   node --env-file="$(git rev-parse --git-common-dir)/../.env.tools" \
+//     scripts/grant-admin.mjs <user id> --target preview             # D1 cybermusic-preview (remote)
 //   ... add --revoke to remove the role, --dry-run to print the SQL only.
-// Prints no secrets. Exits 1 if the account does not exist.
+// Refuses any argument it doesn't know (a mistyped --revoke must not grant). Prints no secrets.
+// Exits 1 if the account does not exist, 2 on bad usage.
 
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { parseArgs } from "node:util";
 
 const D1_BY_TARGET = { preview: "cybermusic-preview" };
 
@@ -20,17 +22,30 @@ function usage(msg) {
   process.exit(2);
 }
 
-const args = process.argv.slice(2);
-const userId = args[0];
-const target = args[args.indexOf("--target") + 1];
-const revoke = args.includes("--revoke");
-const dryRun = args.includes("--dry-run");
+let parsed;
+try {
+  parsed = parseArgs({
+    allowPositionals: true,
+    strict: true,
+    options: {
+      target: { type: "string" },
+      revoke: { type: "boolean", default: false },
+      "dry-run": { type: "boolean", default: false },
+    },
+  });
+} catch (err) {
+  usage(err.message);
+}
+const { positionals, values } = parsed;
+if (positionals.length !== 1) usage("Give exactly one user id.");
+const [userId] = positionals;
+const { target, revoke } = values;
+const dryRun = values["dry-run"];
 
-if (!userId || userId.startsWith("--")) usage("Missing user id.");
 // Ids are UUIDs (or test ids); this also makes the id safe to put inside the SQL string below,
 // because `wrangler d1 execute --command` takes no bind parameters.
 if (!/^[A-Za-z0-9-]{1,64}$/.test(userId)) usage("User id may only contain letters, digits and '-'.");
-if (!args.includes("--target") || !(target === "local" || target in D1_BY_TARGET)) {
+if (!(target === "local" || Object.hasOwn(D1_BY_TARGET, target ?? ""))) {
   usage("--target must be local or preview (no production target exists yet).");
 }
 
@@ -47,12 +62,16 @@ let row;
 if (target === "local") {
   const { default: Database } = await import("better-sqlite3");
   const dbPath = process.env.CYBERMUSIC_DB_PATH ?? path.join(process.cwd(), "db", "cybermusic.sqlite");
-  const db = new Database(dbPath);
+  let db;
   try {
+    db = new Database(dbPath, { fileMustExist: true });
     db.prepare("UPDATE users SET is_admin = ? WHERE id = ?").run(flag, userId);
     row = db.prepare("SELECT id, is_admin FROM users WHERE id = ?").get(userId);
+  } catch (err) {
+    console.error(`Local database ${dbPath}: ${err.message}. Start \`npm run dev\` once to create it and apply migrations.`);
+    process.exit(1);
   } finally {
-    db.close();
+    db?.close();
   }
 } else {
   if (!process.env.CLOUDFLARE_API_TOKEN) usage("Load .env.tools first (CLOUDFLARE_API_TOKEN).");

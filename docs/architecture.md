@@ -77,8 +77,8 @@ ends the account's sessions that the wallet signed in (`auth_sessions.method = '
 
 Admins (`users.is_admin`, M1.6) are checked with `requireAdmin()`, which reads the flag from
 the database on every call, so revoking takes effect at once. Nobody is admin by default; grant
-or revoke with `node scripts/grant-admin.mjs <user id> --target local|preview [--revoke]`, so no
-account id is ever committed.
+or revoke with `node scripts/grant-admin.mjs <user id> --target local|preview [--revoke]` (preview:
+add `--env-file` for `.env.tools`, see the script header), so no account id is ever committed.
 
 Sessions are Auth.js JWTs (the SIWE Credentials provider rules out database sessions), but
 each JWT carries a `sid` that must be a live row in `auth_sessions`, checked on every
