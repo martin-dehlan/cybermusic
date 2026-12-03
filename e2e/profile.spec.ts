@@ -88,7 +88,13 @@ test("own profile: edit name, bio and avatar", async ({ page, context, baseURL }
   await expect(page.getByRole("navigation").getByRole("link", { name: "Hedy" })).toBeVisible();
   expect(await (await page.request.get(`/api/users/${id}`)).json()).toMatchObject({ name: "Hedy", avatar: "Piano" });
 
+  // Clearing the name keeps a navbar link to the profile.
+  await page.getByRole("button", { name: /edit profile/i }).click();
+  await page.getByLabel("Display name").fill("");
+  await page.getByRole("button", { name: /save profile/i }).click();
+  await expect(page.getByRole("navigation").getByRole("link", { name: "Your profile" })).toBeVisible();
+
   // Plain /profile is your own profile.
   await page.goto("/profile");
-  await expect(page.getByRole("heading", { level: 1, name: "Hedy" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Anonymous" })).toBeVisible({ timeout: 15_000 });
 });

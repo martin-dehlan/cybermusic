@@ -58,7 +58,8 @@ export function useSaveProfile() {
   return useCallback(
     async (patch: ProfileUpdate) => {
       const result = await saveProfile(patch);
-      if (result.ok) await update({}).catch(() => {});
+      // In the background: the saved profile shows at once; the navbar follows when it lands.
+      if (result.ok) void update({}).catch(() => {});
       return result;
     },
     [update]

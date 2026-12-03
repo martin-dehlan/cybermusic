@@ -13,8 +13,11 @@ export function useAuth() {
   const address = (session?.user as { address?: string } | undefined)?.address;
 
   const userId = session?.user?.id ?? null;
-  const userName =
-    session?.user?.name ?? (address ? address.slice(0, 6) + "..." + address.slice(-4) : null);
+  // Display name, else the short wallet address, else a plain label: an account without a name
+  // or wallet (cleared in the profile form) still gets its navbar link.
+  const userName = userId
+    ? session?.user?.name || (address ? address.slice(0, 6) + "..." + address.slice(-4) : "Your profile")
+    : null;
 
   return {
     isLoggedIn: !!userId,
