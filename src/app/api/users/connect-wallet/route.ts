@@ -7,6 +7,7 @@ import { requireUserId } from "@/lib/api-auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { expectedSiweSite, isUniqueViolation, verifySiweProof } from "@/lib/auth/siwe";
 import { hasNonWalletSignIn } from "@/lib/auth/identities";
+import { revokeUserSessionsByMethod } from "@/lib/auth/sessions";
 
 const LINKED_ELSEWHERE = "Wallet already linked to another account";
 
@@ -36,8 +37,9 @@ export const PUT = withErrors(async (req) => {
 });
 
 /**
- * Unlink the account's wallet. Refused when the wallet is the only way to sign in: the account
- * would be unreachable. Signing in with that wallet later creates a new, separate account.
+ * Unlink the account's wallet and end the sessions it signed in. Refused when the wallet is the
+ * only way to sign in: the account would be unreachable. Signing in with that wallet later
+ * creates a new, separate account.
  */
 export const DELETE = withErrors(async (req) => {
   await rateLimit(req as NextRequest, { limit: 10, windowMs: 60_000, scope: "unlink-wallet" });
@@ -52,5 +54,8 @@ export const DELETE = withErrors(async (req) => {
   }
 
   await db.run("UPDATE users SET address = NULL WHERE id = ?", userId);
+  // Cut off sessions the wallet signed in (a lost or leaked wallet is the usual reason to
+  // unlink). If this request itself came from one, its own session ends too.
+  await revokeUserSessionsByMethod(db, userId, "siwe");
   return NextResponse.json({ success: true, address: null });
 });

@@ -19,7 +19,7 @@ interface UserProfile {
 export default function ProfilePage() {
   const params = useParams();
   const profileId = params.id as string;
-  const { userId, address: ownAddress } = useAuth();
+  const { userId, address: ownAddress, isLoading: authLoading } = useAuth();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [songs, setSongs] = useState<Song[]>([]);
   const [contributions, setContributions] = useState<Song[]>([]);
@@ -30,11 +30,12 @@ export default function ProfilePage() {
   // Own profile: refetch when the linked wallet changes (link/unlink below).
   const linkedKey = isOwnProfile ? (ownAddress ?? "") : null;
   useEffect(() => {
+    if (authLoading) return; // wait, or own profiles would load twice (null → address)
     fetch(`/api/users/${profileId}`)
       .then((r) => (r.ok ? r.json() : null))
       .then(setProfile)
       .catch(() => {});
-  }, [profileId, linkedKey]);
+  }, [profileId, linkedKey, authLoading]);
 
   useEffect(() => {
     // Fetch songs created by this user

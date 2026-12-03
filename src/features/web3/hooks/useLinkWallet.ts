@@ -4,10 +4,19 @@ import { useCallback, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useSignSiweProof } from "./useSiweSignIn";
 
-async function errorMessage(res: Response, fallback: string): Promise<string> {
-  const body = (await res.json().catch(() => null)) as { error?: string } | null;
-  return body?.error ?? fallback;
+function failureText(status: number, action: "link" | "unlink"): string {
+  if (status === 401) return "Your session ended. Sign in again, then retry.";
+  if (status === 429) return "Too many attempts. Wait a minute, then try again.";
+  if (status === 409) {
+    return action === "link"
+      ? "This wallet already belongs to another Cybermusic account. Sign in with it to use that account."
+      : "This wallet is your only way to sign in. Add another login before unlinking it.";
+  }
+  return action === "link" ? "Linking the wallet failed. Please try again." : "Unlinking the wallet failed. Please try again.";
 }
+
+const LINKED = "Wallet linked.";
+const UNLINKED = "Wallet unlinked. Sessions it signed in were ended.";
 
 /** Link the connected wallet to the signed-in account, or unlink the account's wallet. */
 export function useLinkWallet() {
@@ -19,11 +28,13 @@ export function useLinkWallet() {
   const refreshSession = useCallback(() => update({}), [update]);
   const [pending, setPending] = useState<"link" | "unlink" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
 
   const link = useCallback(async () => {
     if (!ready) return false;
     setPending("link");
     setError(null);
+    setStatus(null);
     try {
       const proof = await sign("link-wallet");
       const res = await fetch("/api/users/connect-wallet", {
@@ -32,14 +43,11 @@ export function useLinkWallet() {
         body: JSON.stringify(proof),
       });
       if (!res.ok) {
-        setError(
-          res.status === 409
-            ? "This wallet already belongs to another Cybermusic account. Sign in with it to use that account."
-            : await errorMessage(res, "Linking the wallet failed. Please try again.")
-        );
+        setError(failureText(res.status, "link"));
         return false;
       }
       await refreshSession();
+      setStatus(LINKED);
       return true;
     } catch (err) {
       console.warn("[wallet] link aborted", err);
@@ -53,13 +61,15 @@ export function useLinkWallet() {
   const unlink = useCallback(async () => {
     setPending("unlink");
     setError(null);
+    setStatus(null);
     try {
       const res = await fetch("/api/users/connect-wallet", { method: "DELETE" });
       if (!res.ok) {
-        setError(await errorMessage(res, "Unlinking the wallet failed. Please try again."));
+        setError(failureText(res.status, "unlink"));
         return false;
       }
       await refreshSession();
+      setStatus(UNLINKED);
       return true;
     } catch (err) {
       console.warn("[wallet] unlink failed", err);
@@ -70,5 +80,5 @@ export function useLinkWallet() {
     }
   }, [refreshSession]);
 
-  return { connected, canLink: ready, link, unlink, pending, error };
+  return { connected, canLink: ready, link, unlink, pending, error, status };
 }

@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from "@playwright/test";
+import { test, expect, request as pwRequest, type APIRequestContext } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { SiweMessage } from "siwe";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
@@ -7,7 +7,8 @@ import { installMockWallet } from "./mock-wallet";
 import { SIWE_STATEMENTS, type SiwePurpose } from "../src/lib/auth/siwe-shared";
 
 // Own rate-limit bucket (keyed by client IP): parallel specs all come from localhost and
-// share the 10/min connect-wallet limit otherwise.
+// share the 10/min connect-wallet limit otherwise. This relies on rate-limit.ts trusting
+// x-forwarded-for; when #6 switches to cf-connecting-ip, change this along with it.
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.42" } });
 
 async function proofFor(
@@ -61,6 +62,38 @@ test("unlink: an OAuth account can unlink its wallet; the wallet can then link e
   expect(relink.status()).toBe(200);
 });
 
+test("unlink ends the sessions that wallet signed in", async ({ request, baseURL }) => {
+  const userId = randomUUID();
+  addOAuthIdentity(userId, `gh-${userId}`);
+  const account = privateKeyToAccount(generatePrivateKey());
+  const me = await sessionHeaders(userId); // one session, used throughout
+  const linked = await request.put("/api/users/connect-wallet", {
+    headers: { ...me, "content-type": "application/json" },
+    data: await proofFor(request, baseURL!, account, "link-wallet"),
+  });
+  expect(linked.status()).toBe(200);
+
+  // Elsewhere (say, a lost device) someone signs in with that wallet: same account.
+  const device = await pwRequest.newContext({ baseURL, extraHTTPHeaders: { "x-forwarded-for": "203.0.113.42" } });
+  try {
+    const { csrfToken } = await (await device.get("/api/auth/csrf")).json();
+    await device.post("/api/auth/callback/siwe", {
+      form: { csrfToken, ...(await proofFor(device, baseURL!, account, "sign-in")) },
+      maxRedirects: 0,
+    });
+    expect((await (await device.get("/api/auth/session")).json())?.user?.id).toBe(userId);
+
+    const unlink = await request.delete("/api/users/connect-wallet", { headers: me });
+    expect(unlink.status()).toBe(200);
+
+    expect(await (await device.get("/api/auth/session")).json()).toBeNull();
+    // The unlinking (non-wallet) session itself stays signed in.
+    expect((await request.get("/api/uploads/usage", { headers: me })).status()).toBe(200);
+  } finally {
+    await device.dispose();
+  }
+});
+
 test("unlink: a wallet-only account cannot unlink its only sign-in (409)", async ({ request, baseURL }) => {
   const account = privateKeyToAccount(generatePrivateKey());
   const { csrfToken } = await (await request.get("/api/auth/csrf")).json();
@@ -95,10 +128,12 @@ test("browser: link a wallet on the own profile, then unlink it", async ({ page,
 
   await wallet.getByRole("button", { name: /^link 0x/i }).click();
   await expect(wallet.getByText(/linked wallet/i)).toBeVisible({ timeout: 15_000 });
+  await expect(wallet.getByRole("status")).toHaveText(/wallet linked/i);
   const linked = await (await page.request.get("/api/auth/session")).json();
   expect(linked?.user?.address).toBe(account.address.toLowerCase());
 
   await wallet.getByRole("button", { name: /unlink wallet/i }).click();
   await expect(wallet.getByRole("button", { name: /^link 0x/i })).toBeVisible({ timeout: 15_000 });
+  await expect(wallet.getByRole("status")).toHaveText(/wallet unlinked/i);
   expect((await (await page.request.get("/api/auth/session")).json())?.user?.address).toBeUndefined();
 });

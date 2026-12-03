@@ -64,7 +64,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       // Every JWT is tied to a row in auth_sessions; without a live row it is dead
       // (signed out, revoked, user deleted). Returning null clears the cookie.
       if (signingIn) {
-        token.sid = await createSession(await getDb(), token.userId as string);
+        token.sid = await createSession(await getDb(), token.userId as string, account?.provider ?? "unknown");
       } else {
         if (typeof token.sid !== "string" || typeof token.userId !== "string") return null;
         // "unknown" = D1 unreachable: keep the session rather than sign everyone out for good.
