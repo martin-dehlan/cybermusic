@@ -4,6 +4,7 @@ import type { Db } from "@/lib/db";
 import {
   CODE_TTL_S,
   DAILY_MAIL_CAP,
+  IP_SENDS_PER_HOUR,
   MAX_ATTEMPTS,
   RESEND_AFTER_S,
   SENDS_PER_HOUR,
@@ -18,10 +19,11 @@ import {
 const SECRET = "test-secret";
 const T0 = 1_800_000_000;
 const A = "ada@example.com";
+const IP = "198.51.100.7";
 let db: Db;
 
 async function issue(email = A, now = T0): Promise<string> {
-  const r = await issueCode(db, SECRET, email, now);
+  const r = await issueCode(db, SECRET, email, now, IP);
   if (!r.ok) throw new Error(`not issued: ${r.reason}`);
   return r.code;
 }
@@ -116,34 +118,51 @@ describe("issueCode / verifyCode", () => {
 describe("send limits", () => {
   it("one code a minute per address", async () => {
     await issue();
-    const r = await issueCode(db, SECRET, A, T0 + 10);
+    const r = await issueCode(db, SECRET, A, T0 + 10, IP);
     expect(r).toEqual({ ok: false, reason: "too-soon", retryAfter: RESEND_AFTER_S - 10 });
-    expect((await issueCode(db, SECRET, "bob@example.com", T0 + 10)).ok).toBe(true);
+    expect((await issueCode(db, SECRET, "bob@example.com", T0 + 10, IP)).ok).toBe(true);
   });
 
   it(`${SENDS_PER_HOUR} codes an hour per address, then a new window`, async () => {
     for (let i = 0; i < SENDS_PER_HOUR; i++) await issue(A, T0 + i * RESEND_AFTER_S);
     const t = T0 + SENDS_PER_HOUR * RESEND_AFTER_S;
-    const r = await issueCode(db, SECRET, A, t);
+    const r = await issueCode(db, SECRET, A, t, IP);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.reason).toBe("too-many");
-    expect((await issueCode(db, SECRET, A, T0 + 3600)).ok).toBe(true);
+    expect((await issueCode(db, SECRET, A, T0 + 3600, IP)).ok).toBe(true);
   });
 
   it("a refused request leaves the live code working", async () => {
     const code = await issue();
-    await issueCode(db, SECRET, A, T0 + 5);
+    await issueCode(db, SECRET, A, T0 + 5, IP);
     expect(await verifyCode(db, SECRET, A, code, T0 + 6)).toBe(true);
   });
 
-  it(`stops at ${DAILY_MAIL_CAP} mails a UTC day and voids the unsent code`, async () => {
+  it(`stops at ${DAILY_MAIL_CAP} mails a UTC day; the next day has its own budget`, async () => {
     const day = new Date(T0 * 1000).toISOString().slice(0, 10);
     await db.run("INSERT INTO mail_budget (day, sent) VALUES (?, ?)", day, DAILY_MAIL_CAP);
-    expect(await issueCode(db, SECRET, A, T0)).toEqual({ ok: false, reason: "budget" });
-    const row = await db.first<{ expires_at: number }>("SELECT expires_at FROM email_login_codes WHERE email = ?", A);
-    expect(row?.expires_at).toBe(0);
-    // The next day has its own budget.
-    expect((await issueCode(db, SECRET, A, T0 + 86_400)).ok).toBe(true);
+    expect(await issueCode(db, SECRET, A, T0, IP)).toEqual({ ok: false, reason: "budget" });
+    expect((await issueCode(db, SECRET, A, T0 + 86_400, IP)).ok).toBe(true);
+  });
+
+  it("a budget refusal leaves the address's live code working", async () => {
+    const code = await issue();
+    const day = new Date(T0 * 1000).toISOString().slice(0, 10);
+    await db.run("UPDATE mail_budget SET sent = ? WHERE day = ?", DAILY_MAIL_CAP, day);
+    expect(await issueCode(db, SECRET, A, T0 + RESEND_AFTER_S, IP)).toEqual({ ok: false, reason: "budget" });
+    expect(await verifyCode(db, SECRET, A, code, T0 + RESEND_AFTER_S + 1)).toBe(true);
+  });
+
+  it(`${IP_SENDS_PER_HOUR} codes an hour per client IP, any addresses; other IPs unaffected`, async () => {
+    for (let i = 0; i < IP_SENDS_PER_HOUR; i++) await issue(`u${i}@example.com`, T0 + i);
+    const r = await issueCode(db, SECRET, "next@example.com", T0 + 20, IP);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toBe("too-many");
+    expect((await issueCode(db, SECRET, "next@example.com", T0 + 20, "203.0.113.9")).ok).toBe(true);
+    expect((await issueCode(db, SECRET, "later@example.com", T0 + 3600, IP)).ok).toBe(true);
+    // Stored only as an HMAC.
+    const rows = await db.all<{ ip_hash: string }>("SELECT ip_hash FROM email_code_ip_sends");
+    expect(rows.every((r) => /^[0-9a-f]{64}$/.test(r.ip_hash))).toBe(true);
   });
 
   it("prunes rows older than a day", async () => {

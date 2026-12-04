@@ -12,7 +12,13 @@ interface KvNamespace {
 
 const memoryBuckets = new Map<string, Bucket>();
 
-function clientKey(req: RequestLike): string {
+/**
+ * The client's IP. On Cloudflare `cf-connecting-ip` is set by the edge and can't be forged;
+ * `x-forwarded-for` (the client can send its own) is only the fallback for dev and e2e.
+ */
+export function clientIp(req: RequestLike): string {
+  const cf = req.headers.get("cf-connecting-ip");
+  if (cf) return cf.trim();
   const fwd = req.headers.get("x-forwarded-for");
   if (fwd) return fwd.split(",")[0].trim();
   const real = req.headers.get("x-real-ip");
@@ -49,7 +55,7 @@ export async function rateLimit(
   opts: RateLimitOptions
 ): Promise<void> {
   const now = Date.now();
-  const key = `rl:${opts.scope ?? "global"}:${clientKey(req)}`;
+  const key = `rl:${opts.scope ?? "global"}:${clientIp(req)}`;
 
   const kv = await getKvBinding();
   if (kv) {

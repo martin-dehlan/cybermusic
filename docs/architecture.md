@@ -84,9 +84,10 @@ Email sign-in (#61) is a 6-digit one-time code, not Auth.js's email provider (th
 database adapter). `POST /api/auth/email/code` stores an HMAC of the code (keyed with the
 Auth.js secret) in `email_login_codes` and mails it through the Gmail API as `GMAIL_SENDER`
 (`src/lib/mail.ts`); the `email-code` Credentials provider checks it. A code lasts 10 minutes,
-works once and is void after 5 tries. Per address at most one code a minute and 5 an hour, and
-400 mails a day in total (`mail_budget`, below Gmail's consumer limit); these limits live in
-D1, because the in-memory rate limiter is per isolate on Workers. The proven address is the
+works once and is void after 5 tries. Per address at most one code a minute and 5 an hour, per client IP
+(`cf-connecting-ip`, stored as an HMAC) 10 an hour, and 400 mails a day in total (`mail_budget`,
+below Gmail's consumer limit). These limits live in D1, because the in-memory rate limiter is
+per isolate on Workers. A refused request leaves the live code alone. The proven address is the
 identity (`user_identities`, provider `email`); a GitHub account with the same address stays
 a separate account. Without the Gmail values, dev and e2e write mails to the server log or
 `EMAIL_DEV_OUTBOX`, and production shows no email sign-in. If Google revokes the refresh

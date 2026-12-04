@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { Forbidden, HttpError, TooMany, withErrors } from "@/lib/api-error";
 import { isSameOriginRequest } from "@/lib/api-auth";
-import { rateLimit } from "@/lib/rate-limit";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { getDb } from "@/lib/db";
 import { authSecret } from "@/lib/auth/secret";
 import { CODE_TTL_S, issueCode, normalizeEmail, voidCode } from "@/lib/auth/email-code";
@@ -22,13 +22,13 @@ export const POST = withErrors(async (req) => {
   if (!email) throw new HttpError(400, "Enter a valid email address");
 
   const db = await getDb();
-  const issued = await issueCode(db, authSecret(), email, Math.floor(Date.now() / 1000));
+  const issued = await issueCode(db, authSecret(), email, Math.floor(Date.now() / 1000), clientIp(req));
   if (!issued.ok) {
     if (issued.reason === "budget") {
       throw new HttpError(503, "Email sign-in is busy today. Sign in with a wallet or GitHub.", { busy: true });
     }
     throw TooMany(
-      issued.reason === "too-soon" ? "Wait a minute before asking for a new code" : "Too many codes for this address. Try again later.",
+      issued.reason === "too-soon" ? "Wait a minute before asking for a new code" : "Too many codes asked for. Try again later.",
       issued.retryAfter
     );
   }

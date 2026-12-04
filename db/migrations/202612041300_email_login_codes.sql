@@ -16,6 +16,16 @@ CREATE TABLE IF NOT EXISTS email_login_codes (
 
 CREATE INDEX IF NOT EXISTS idx_email_login_codes_sent ON email_login_codes(last_sent_at);
 
+-- Codes asked for per client IP and hour (#61). The in-memory rate limiter is per isolate on
+-- Workers, so this is the limit that holds. The IP is stored only as an HMAC; pruned after a day.
+CREATE TABLE IF NOT EXISTS email_code_ip_sends (
+  ip_hash TEXT PRIMARY KEY,
+  window_start INTEGER NOT NULL,
+  sends INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_code_ip_sends_window ON email_code_ip_sends(window_start);
+
 -- Mails sent per UTC day ('YYYY-MM-DD'), so the app stays below the sender's Gmail limit.
 CREATE TABLE IF NOT EXISTS mail_budget (
   day TEXT PRIMARY KEY,

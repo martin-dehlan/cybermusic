@@ -76,3 +76,13 @@ describe("rateLimit with a plain Request (Auth.js authorize)", () => {
     await expect(rateLimit(req, { limit: 3, windowMs: 60_000, scope: "plain-request-test" })).rejects.toMatchObject({ status: 429 });
   });
 });
+
+describe("clientIp", () => {
+  it("prefers Cloudflare's cf-connecting-ip over a client-sent x-forwarded-for", async () => {
+    const { clientIp } = await import("./rate-limit");
+    const h = (o: Record<string, string>) => ({ headers: new Headers(o) });
+    expect(clientIp(h({ "cf-connecting-ip": "203.0.113.5", "x-forwarded-for": "1.2.3.4" }))).toBe("203.0.113.5");
+    expect(clientIp(h({ "x-forwarded-for": "1.2.3.4, 5.6.7.8" }))).toBe("1.2.3.4");
+    expect(clientIp(h({}))).toBe("unknown");
+  });
+});

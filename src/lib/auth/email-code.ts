@@ -15,6 +15,8 @@ export const CODE_TTL_S = 10 * 60;
 export const MAX_ATTEMPTS = 5;
 export const RESEND_AFTER_S = 60;
 export const SENDS_PER_HOUR = 5;
+/** Codes per client IP and hour, any addresses: one client can't drain the daily budget. */
+export const IP_SENDS_PER_HOUR = 10;
 /** Below Google's ~500 recipients a day for a consumer Gmail account, so it is never flagged. */
 export const DAILY_MAIL_CAP = 400;
 
@@ -42,14 +44,16 @@ export function generateCode(): string {
   }
 }
 
-async function codeHash(secret: string, email: string, code: string): Promise<string> {
+async function hmacHex(secret: string, data: string): Promise<string> {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [
     "sign",
   ]);
-  const mac = await crypto.subtle.sign("HMAC", key, enc.encode(`email-code:${email}:${code}`));
+  const mac = await crypto.subtle.sign("HMAC", key, enc.encode(data));
   return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+const codeHash = (secret: string, email: string, code: string) => hmacHex(secret, `email-code:${email}:${code}`);
 
 function sameString(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -63,13 +67,40 @@ export type IssueResult =
   | { ok: false; reason: "too-soon" | "too-many"; retryAfter: number }
   | { ok: false; reason: "budget" };
 
+const utcDay = (now: number) => new Date(now * 1000).toISOString().slice(0, 10);
+
 /**
- * A new code for this address, replacing any earlier one, within the send limits: one a minute,
- * SENDS_PER_HOUR an hour per address, DAILY_MAIL_CAP a day in total. The caller mails it;
- * if that fails it calls voidCode.
+ * A new code for this address, replacing any earlier one, within the send limits: one a minute
+ * and SENDS_PER_HOUR an hour per address, IP_SENDS_PER_HOUR an hour per client IP, and
+ * DAILY_MAIL_CAP a day in total. A refusal leaves the live code as it is. The caller mails the
+ * code; if that fails it calls voidCode.
  */
-export async function issueCode(db: Db, secret: string, email: string, now: number): Promise<IssueResult> {
-  await db.run("DELETE FROM email_login_codes WHERE last_sent_at < ?", now - 86_400);
+export async function issueCode(db: Db, secret: string, email: string, now: number, ip: string): Promise<IssueResult> {
+  await db.batch([
+    { sql: "DELETE FROM email_login_codes WHERE last_sent_at < ?", params: [now - 86_400] },
+    { sql: "DELETE FROM email_code_ip_sends WHERE window_start < ?", params: [now - 86_400] },
+  ]);
+
+  // Budget used up: refuse before touching the address's live code.
+  const day = utcDay(now);
+  const spent = await db.first<{ sent: number }>("SELECT sent FROM mail_budget WHERE day = ?", day);
+  if (spent && spent.sent >= DAILY_MAIL_CAP) return { ok: false, reason: "budget" };
+
+  const ipHash = await hmacHex(secret, `email-code-ip:${ip}`);
+  const ipRes = await db.run(
+    `INSERT INTO email_code_ip_sends (ip_hash, window_start, sends) VALUES (?, ?, 1)
+     ON CONFLICT(ip_hash) DO UPDATE SET
+       sends = CASE WHEN excluded.window_start - window_start >= 3600 THEN 1 ELSE sends + 1 END,
+       window_start = CASE WHEN excluded.window_start - window_start >= 3600 THEN excluded.window_start ELSE window_start END
+     WHERE excluded.window_start - window_start >= 3600 OR sends < ?`,
+    ipHash,
+    now,
+    IP_SENDS_PER_HOUR
+  );
+  if (ipRes.changes === 0) {
+    const row = await db.first<{ window_start: number }>("SELECT window_start FROM email_code_ip_sends WHERE ip_hash = ?", ipHash);
+    return { ok: false, reason: "too-many", retryAfter: Math.max(1, (row?.window_start ?? now) + 3600 - now) };
+  }
 
   const code = generateCode();
   const hash = await codeHash(secret, email, code);
@@ -104,12 +135,12 @@ export async function issueCode(db: Db, secret: string, email: string, now: numb
     return { ok: false, reason: "too-many", retryAfter: Math.max(1, (row?.window_start ?? now) + 3600 - now) };
   }
 
-  const day = new Date(now * 1000).toISOString().slice(0, 10);
   const budget = await db.first<{ sent: number }>(
     "INSERT INTO mail_budget (day, sent) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET sent = sent + 1 RETURNING sent",
     day
   );
   if (!budget || budget.sent > DAILY_MAIL_CAP) {
+    // Lost a race for the last mails of the day: this new code is never sent.
     await voidCode(db, email);
     return { ok: false, reason: "budget" };
   }

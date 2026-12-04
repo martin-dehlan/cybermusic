@@ -38,7 +38,13 @@ export default defineConfig({
       AUTH_SECRET: E2E_AUTH_SECRET,
       GITHUB_CLIENT_ID: E2E_GITHUB_CLIENT_ID,
       GITHUB_CLIENT_SECRET: E2E_GITHUB_CLIENT_SECRET,
-      // No Gmail values: sign-in codes land in this file (e2e/email-code.spec.ts reads them).
+      // Gmail pinned empty: `next dev` loads .env, and a real refresh token there would send real
+      // mail from the sender account. Codes land in this file instead (e2e/email-code.spec.ts).
+      // An empty value already set in the environment is not overridden by .env.
+      GMAIL_CLIENT_ID: "",
+      GMAIL_CLIENT_SECRET: "",
+      GMAIL_REFRESH_TOKEN: "",
+      GMAIL_SENDER: "",
       EMAIL_DEV_OUTBOX: E2E_MAIL_OUTBOX,
     },
   },
