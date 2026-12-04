@@ -45,6 +45,10 @@ yarn-error.log*
 !.dev.vars.example
 .envrc
 *.env
+!example*.env
+!sample*.env
+!template*.env
+!*.example.env
 
 # Wrangler local state (local D1, bundles)
 .wrangler/

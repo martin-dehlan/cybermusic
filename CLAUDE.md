@@ -43,7 +43,8 @@ Read `docs/architecture.md` (layout, identity) and `docs/conventions.md` (rules 
   `python3 scripts/check_env.py` (no secret in a `NEXT_PUBLIC_` value or a script's output file),
   `bash scripts/check_secrets.sh`, `node scripts/check_web_layers.mjs origin/main`,
   `node scripts/check_web_ui_rules.mjs origin/main` (skips `.ui-rules-ignore`),
-  `node scripts/check_web_release.mjs` (env names; the Hardhat deploy key is reported until the skills repo fixes it, skills#296)
+  `node scripts/check_web_release.mjs` (env names, prebuild guard),
+  `python3 scripts/check_copy.py <built page.html>` (before a prod deploy of changed public English copy: no AI tells)
 - Cloudflare resources: only ones cybermusic created (list on #1). Never touch chainship's Worker, zone or routes.
 - Wallet UI only through `src/features/web3/lazy.tsx` (client-only islands): wagmi/RainbowKit must stay out of the server bundle
 

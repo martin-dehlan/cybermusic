@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# skills@c6f9609 (managed by skills/sync.sh, edit it there)
+# skills@ca037b5 (managed by skills/sync.sh, edit it there)
 """Env guard: no secret in a value a client can read, no secret left in a file a script wrote.
 
 The rules are git-workflow, references/env-files.md. Values are never printed: a finding names
@@ -14,16 +14,32 @@ Usage: python3 scripts/check_env.py [--process-env] [--no-files]
                  with a second spelling in the file says so (MAIL_TOKEN asked, MAIL_TOKEN_SECRET set).
   --process-env  also check this process's environment: the build step runs it this way, so a
                  secret set in the host for a client variable stops the build before it is inlined
-  --no-files     skip rule 2 (the build image has no local files to scan)
+  --no-files     skip rules 2 and 3 (the build image has no local files to scan)
 
 Rules:
   1. A client value holds no secret. Client values: every NEXT_PUBLIC_, VITE_, EXPO_PUBLIC_ and
      PUBLIC_ variable in the app's env files (and, with --process-env, the environment), and every
-     variable of an env file a mobile app bundles as an asset (listed under pubspec.yaml assets).
-  2. No git-ignored file outside the env files holds a secret: a seed or token script prints a
-     created credential once and writes it nowhere (no *.seed-output, log or JSON dump). Key
-     files are left alone where they are meant to sit: *.p8, *.p12, *.pem, *.key, *.jks,
-     *.keystore, key.properties, service-account JSON, and anything under secrets/ or credentials/.
+     variable of an env file a mobile app bundles as an asset (listed under pubspec.yaml assets,
+     at any path or inside a listed folder).
+  2. No git-ignored file outside the env files holds a secret: a seed or token script writes a
+     created credential to an env file, the host or an owner-only file outside the repo (no
+     *.seed-output, log or JSON dump). Key files are left alone where they are meant to sit: *.p8, *.p12, *.pem,
+     *.key, *.jks, *.keystore, key.properties, service-account JSON, anything under secrets/ or
+     credentials/.
+  3. A script prints no credential in full. In files under scripts/ and files named *seed*,
+     *provision* or *bootstrap* (.sh, .bash, .py, .js, .mjs, .cjs, .ts, .mts, .cts, .dart, tracked
+     or not ignored), an echo / printf, an unquoted `cat <<EOF` body, print( / debugPrint( /
+     stdout.write, console.log( (info, warn, error, debug) or process.stdout.write( fails when it
+     prints the value of a variable whose name has a part ending in key, token, secret or password
+     (API_KEY, accessToken, apikey; not tokenizer, KEY_ID, keyPath, ANON_KEY, cacheKey). Allowed:
+     a prefix of up to 16 or a suffix of up to 8 characters (${KEY:0:12}, ${KEY: -4}, key[:12],
+     {key:.12}, .slice(0, 12), .substring(0, 12), .slice(-4)), the length (${#KEY}, len(key),
+     key.length), the name inside a string, an attribute that is not the value (key.id,
+     key.prefix, entry.key), output piped to a command that keeps it or redirected to a file
+     (| cat, | base64, | jq, | tee and /dev/fd/1 or 2 still print), print(.., file=f), a loop or
+     read variable inside its own block, a name only ever assigned a string literal, and a line
+     that carries `allow-credential-print: <reason>`. Names only: an alias, a logger or a whole
+     object holding the key is not seen.
 Secret shapes: sk_ / rk_ (payment secret and restricted keys), sk- (AI provider keys), whsec_ (webhook secrets),
 sb_secret_, a JWT whose role is service_role, a PEM private key.
 
@@ -77,10 +93,16 @@ def secret_kind(value):
     return None
 
 
+# The env files the standard keeps local: .env, .env.*, .dev.vars, .dev.vars.*, a direnv .envrc and
+# *.env (prod.env), not the templates. The same set as env_names and env_templates in
+# check_secrets.sh (a test compares them) and the gitignore rows.
+ENV_NAMES = re.compile(r'(^|/)\.env($|\.)|(^|/)\.dev\.vars($|\.)|(^|/)\.envrc$|\.env$', re.I)
+ENV_TEMPLATES = re.compile(r'\.(example|template|sample)$|\.example\.|(^|/)(example|sample|template)[^/]*\.env$')
+
+
 def env_file(name):
-    """An env file the standard keeps local: .env, .env.*, .dev.vars, .dev.vars.* (not the examples)."""
-    return ((name == ".env" or name.startswith(".env.") or name == ".dev.vars"
-             or name.startswith(".dev.vars."))) and not name.endswith(".example")
+    """An env file the standard keeps local (see ENV_NAMES), not a template."""
+    return bool(ENV_NAMES.search(name)) and not ENV_TEMPLATES.search(name)
 
 
 def read_lines(path):
@@ -92,13 +114,24 @@ def read_lines(path):
 
 
 def bundled_env_files():
-    """Env files a mobile app ships as assets: pubspec.yaml lines under assets: naming .env*."""
+    """Env files a mobile app ships as assets: a pubspec.yaml list entry naming one at any path
+    (`- assets/.env`, `- path: .env.dev`), or one inside a listed folder (`- assets/`). Flutter
+    bundles a folder's files, dotfiles too, but not its subfolders."""
     found = set()
     for line in read_lines("pubspec.yaml"):
-        m = re.match(r"^\s*-\s*['\"]?(\.env[^'\"\s#]*)", line)
-        if m and env_file(os.path.basename(m.group(1))):
-            found.add(m.group(1))
-    return found
+        m = re.match(r"^\s*-\s*(?:path:\s*)?['\"]?([^'\"\s#]+)", line)
+        if not m:
+            continue
+        entry = m.group(1)
+        if entry.endswith("/"):
+            try:
+                names = os.listdir(entry)
+            except OSError:
+                continue
+            found.update(f for f in (os.path.join(entry, n) for n in names if env_file(n)) if os.path.isfile(f))
+        elif env_file(os.path.basename(entry)):
+            found.add(entry)
+    return {os.path.normpath(p).replace(os.sep, "/") for p in found}
 
 
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -163,6 +196,376 @@ def check_names(names, source, from_env):
     return 1 if bad else 0
 
 
+# Rule 3: a script prints no credential in full (env-files.md, *Scripts that create a credential*).
+SCRIPT_LANG = {".sh": "sh", ".bash": "sh", ".py": "py", ".js": "js", ".mjs": "js", ".cjs": "js",
+               ".ts": "js", ".mts": "js", ".cts": "js", ".dart": "dart"}
+SCRIPT_NAME = re.compile(r"seed|provision|bootstrap", re.I)
+ALLOW_PRINT = "allow-credential-print"
+ALLOW_RE = re.compile(r"allow-credential-print:\s*\S")   # the reason is required
+PRINT_CALL = {
+    "sh": re.compile(r"(?:^|(?<=[\s;&|({!]))(echo|printf)(?=\s|$)"),
+    "py": re.compile(r"(?<![\w.])print\s*\("),
+    "js": re.compile(r"\bconsole\.(?:log|info|warn|error|debug)\s*\(|\bprocess\.std(?:out|err)\.write\s*\("),
+    "dart": re.compile(r"(?<![\w.])(?:print|debugPrint)\s*\(|\bstd(?:out|err)\.write(?:ln)?\s*\("),
+}
+CRED_PART = re.compile(r"(key|token|secret|password|passwd)$")   # not tokens: a count, keys: names
+# A name with one of these parts names something about a credential, not the credential (KEY_ID,
+# keyPath, hasToken) or a value meant for clients (ANON_KEY, publishableKey).
+META_PART = {"id", "ids", "name", "names", "path", "paths", "file", "files", "dir", "url", "uri", "endpoint",
+             "host", "count", "len", "length", "size", "prefix", "suffix", "hint", "type", "kind", "hash",
+             "fingerprint", "ttl", "exp", "expiry", "expires", "expiration", "env", "var", "vars", "field",
+             "fields", "column", "table", "label", "header", "scope", "scopes", "public", "publishable", "anon",
+             "masked", "redacted", "preview", "short", "last4", "has", "is", "missing", "set", "valid",
+             "version", "index", "idx", "status", "created", "updated", "store", "chain", "total", "max",
+             "min", "limit", "usage"}
+# These make a name no credential only right before the credential part: cacheKey, csrfToken and
+# nextPageToken are none, STORAGE_SECRET_KEY, fcmServerKey and pageAccessToken are.
+META_BEFORE = {"cache", "sort", "storage", "object", "primary", "foreign", "idempotency", "page", "csrf", "fcm",
+               "push", "device", "translation", "lookup"}
+# What may follow a credential name and is not its value
+SAFE_NEXT = {"length", "len", "startsWith", "endsWith", "startswith", "endswith", "keys", "address",
+             "isEmpty", "isNotEmpty"}
+SLICE_CALL = {"slice", "substring", "substr"}   # safe only with short_slice bounds
+ENTRY_VARS = {"entry", "entries", "e", "kv", "pair"}   # entry.key is a map key, not a credential
+# Commands that print what is piped into them, unless they write to a file
+PRINT_FILTER = re.compile(r"\|\s*(tee|cat|base64|jq|sed|tr|xargs)\b")
+STD_TARGET = re.compile(r"[\"']?/dev/(stdout|stderr|tty|fd/[12])\b")
+PASS_THROUGH = {"String", "str", "repr", "stringify", "dumps", "jsonEncode", "toString", "format"}
+TOKEN = re.compile(r"[A-Za-z_$][\w$]*|\?\.|!\.|\d+|\S")
+SH_VAR = re.compile(r"\$\{(#?)([A-Za-z_]\w*)([^}]*)\}|\$([A-Za-z_]\w*)")
+
+
+def name_parts(name):
+    return [p.lower() for p in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", name)]
+
+
+def cred_name(name):
+    parts = name_parts(name)
+    cred = [i for i, p in enumerate(parts) if CRED_PART.search(p)]
+    return (bool(cred) and not any(p in META_PART for p in parts) and "i18n" not in name.lower()
+            and not (cred[-1] > 0 and parts[cred[-1] - 1] in META_BEFORE))
+
+
+def short_slice(start, length):
+    """A prefix of at most 16 characters (start 0) or a suffix of at most 8 (negative start)."""
+    try:
+        a = int(start) if start not in (None, "") else 0
+        b = int(length) if length not in (None, "") else None
+    except ValueError:
+        return False
+    if a < 0:
+        return a >= -8 and (b is None or b >= 0)
+    return a == 0 and b is not None and 0 < b <= 16
+
+
+def code_text(s, i, lang, close):
+    """The code in s from i up to the `close` that ends it: string literals left out (their
+    interpolations kept), comments left out. Returns (code, index after close, or -1 if unclosed)."""
+    out, depth, n = [], 0, len(s)
+    while i < n:
+        c = s[i]
+        if c in "'\"" or (c == "`" and lang == "js"):
+            word = re.search(r"(?<![\w$])([A-Za-z]{1,2})$", s[:i])   # f"..", rb"..", r'..'
+            pre = word.group(1).lower() if word else ""
+            pre = pre if set(pre) <= set({"py": "rbuf", "dart": "r"}.get(lang, "")) else ""
+            raw = "r" in pre
+            q = c * 3 if s.startswith(c * 3, i) and lang in ("py", "dart") else c
+            interp = (lang == "py" and "f" in pre) or (lang == "js" and c == "`") or (lang == "dart" and not raw)
+            j = i + len(q)
+            while j < n and not s.startswith(q, j):
+                if s[j] == "\\" and not raw:
+                    j += 2
+                elif interp and lang == "py" and s[j] == "{":
+                    if s.startswith("{{", j):
+                        j += 2
+                        continue
+                    code, j = code_text(s, j + 1, lang, "}")
+                    out.append(" " + code + " ")
+                    j = n if j < 0 else j
+                elif interp and s.startswith("${", j):
+                    code, j = code_text(s, j + 2, lang, "}")
+                    out.append(" " + code + " ")
+                    j = n if j < 0 else j
+                elif interp and lang == "dart" and re.match(r"\$[A-Za-z_]", s[j:j + 2]):
+                    m = re.match(r"\$([A-Za-z_]\w*)", s[j:])
+                    out.append(" " + m.group(1) + " ")
+                    j += m.end()
+                else:
+                    j += 1
+            out.append(" ")
+            i = j + len(q)
+            continue
+        if (lang == "py" and c == "#") or (lang != "py" and s.startswith("//", i)):
+            i = s.find("\n", i)
+            i = n if i < 0 else i
+            continue
+        if lang != "py" and s.startswith("/*", i):
+            i = s.find("*/", i)
+            i = n if i < 0 else i + 2
+            continue
+        if lang == "py" and close == "}" and depth == 0 and c in ":!":   # f-string conversion or format spec
+            end = s.find("}", i)
+            end = n if end < 0 else end
+            spec = re.match(r":\.(\d+)", s[i:end])
+            if spec:
+                out.append(f"[:{spec.group(1)}]")   # {key:.12} prints a prefix, like key[:12]
+            i = end
+            continue
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            if depth == 0 and c == close:
+                return "".join(out), i + 1
+            depth -= 1
+        out.append(c)
+        i += 1
+    return "".join(out), -1
+
+
+def printed_names(code, bound=()):
+    """Credential names whose whole value the printed code holds. `bound`: loop and read variables
+    in scope (a name in a list, not a credential)."""
+    toks, found, stack = TOKEN.findall(code), [], []
+    for k, t in enumerate(toks):
+        if t in ("(", "[", "{"):
+            callee = toks[k - 1] if t == "(" and k and re.match(r"[A-Za-z_$]", toks[k - 1]) else ""
+            stack.append(callee)
+            continue
+        if t in (")", "]", "}"):
+            if stack:
+                stack.pop()
+            continue
+        if not re.match(r"[A-Za-z_$]", t) or not cred_name(t):
+            continue
+        nxt, prev = (toks[k + 1] if k + 1 < len(toks) else ""), (toks[k - 1] if k else "")
+        attr_of = toks[k - 2] if prev in (".", "?.", "!.") and k >= 2 else None
+        if nxt == "(" or (nxt == ":" and prev in ("{", ",")):
+            continue   # a call, an object key
+        if attr_of is None and t in bound:
+            continue   # for secret in NAMES: echo "missing $secret"
+        if t == "key" and attr_of and (attr_of in ENTRY_VARS or attr_of in bound
+                                       or re.search(rf"(?<![\w$]){re.escape(attr_of)}\s*\??\.\s*value\b", code)):
+            continue   # a map entry's key (entry.key next to entry.value)
+        if any(c and c not in PASS_THROUGH for c in stack):   # an argument of len(), mask(), ...
+            continue
+        j = k + 1
+        while j < len(toks) and toks[j] == "!":
+            j += 1
+        if j < len(toks) and toks[j] == "[":
+            d, e = 0, j
+            while e < len(toks):
+                d += toks[e] == "["
+                d -= toks[e] == "]"
+                if d == 0:
+                    break
+                e += 1
+            sl = re.fullmatch(r"(-?\d*):(\d*)", "".join(toks[j + 1:e]))
+            if sl and short_slice(sl.group(1), sl.group(2) or None):
+                continue   # key[:12], key[-4:]
+            j = e + 1
+        if j + 1 < len(toks) and toks[j] in (".", "?.", "!."):
+            attr = toks[j + 1]
+            if attr in SLICE_CALL:
+                e = j + 2
+                if e < len(toks) and toks[e] == "(":
+                    close = e
+                    while close < len(toks) and toks[close] != ")":
+                        close += 1
+                    args = re.fullmatch(r"(-?\d+)(?:,(\d+))?", "".join(toks[e + 1:close]))
+                    if args and short_slice(args.group(1), args.group(2) if args.group(1) == "0" else None):
+                        continue   # .slice(0, 12), .substring(0, 8), .slice(-4)
+            elif attr in SAFE_NEXT or set(name_parts(attr)) & META_PART or cred_name(attr):
+                continue
+        found.append(t)
+    return found
+
+
+def sh_output(line, start):
+    """From `start` (the command's first argument): (its words with expansions, single-quoted text
+    and escapes left out; True when its output reaches the terminal)."""
+    seg, i, q, n, filtered = [], start, None, len(line), False
+    while i < n:
+        c = line[i]
+        if q == "'":
+            q = None if c == "'" else q
+            i += 1
+            continue
+        if c == "\\":
+            i += 2
+            continue
+        if q == '"':
+            if c == '"':
+                q = None
+            elif not filtered:
+                seg.append(c)
+            i += 1
+            continue
+        if c in "'\"":
+            q = c
+        elif c == "#" and line[i - 1:i].isspace():
+            break
+        elif c == "|" and not line.startswith("||", i):
+            if not PRINT_FILTER.match(line, i):
+                return "".join(seg), False   # piped into a command that keeps it
+            filtered = True   # | cat, | base64, | tee: printed unless written to a file further on
+        elif c == ">":
+            target = line[i:].lstrip(">").strip()
+            if not target.startswith("&") and not STD_TARGET.match(target):
+                return "".join(seg), False   # written to a file
+            break
+        elif c in ";&)`":
+            break
+        elif c == "<" and line.startswith("<<", i):
+            i += 2   # a here-document operator: its delimiter is no argument
+            while i < n and line[i] in "-~ \t'\"\\":
+                i += 1
+            while i < n and (line[i].isalnum() or line[i] in "_'\""):
+                i += 1
+            continue
+        elif not filtered:
+            seg.append(c)
+        i += 1
+    return "".join(seg), True
+
+
+def sh_names(text):
+    """Credential variables a shell text expands in full (${#KEY} and a short ${KEY:0:12} do not)."""
+    found = []
+    for m in SH_VAR.finditer(text):
+        if m.group(1):
+            continue   # ${#KEY}
+        sl = re.fullmatch(r":\s*\(?\s*(-?\d+)\s*\)?(?::\s*(\d+))?", m.group(3) or "")
+        if sl and short_slice(sl.group(1), sl.group(2)):
+            continue   # ${KEY:0:12}, ${KEY: -4}
+        name = m.group(2) or m.group(4)
+        if cred_name(name):
+            found.append(name)
+    return found
+
+
+def sh_printed_names(line, cmd, start):
+    """Credential variables the echo or printf at `cmd` (its words from `start`) prints in full."""
+    if re.search(r"(\$\(|`)\s*$", line[:cmd]):
+        return []   # $(echo ...): captured, not printed
+    words, printed = sh_output(line, start)
+    return sh_names(words) if printed else []
+
+
+# cat [-] [redirects] <<[-]WORD; group 1 ends at cat, from where sh_output reads the redirects
+HEREDOC = re.compile(r"(?:^|(?<=[\s;&|({!]))(cat)(?:\s+-|\s*\d*>>?&?\s*[^\s<>&|;]+)*\s*"
+                     r"<<(?P<dash>-?)\s*(?P<q>['\"]?)(?P<bs>\\?)(?P<word>[A-Za-z_]\w*)(?P=q)")
+
+
+def bindings(lines, lang):
+    """Line number -> names bound there by a for loop, a `while read` or the parameters of a
+    filter/map/forEach/find/some/every/reduce callback, each valid on its own line and the lines
+    indented below it."""
+    pats = [r"\bfor\s*\(?\s*(?:(?:const|let|var|final|[\w<>?]+)\s+)?\[?\s*([A-Za-z_$][\w$]*)"
+            r"(?:\s*,\s*([A-Za-z_$][\w$]*))?\s*\]?\s+(?:in|of)\b",
+            r"\.(?:filter|map|forEach|find|some|every|reduce)\s*\(\s*(?:async\s+)?(?:\(\s*\[?\s*([A-Za-z_$][\w$]*)"
+            r"(?:\s*,\s*([A-Za-z_$][\w$]*))?\s*\]?\s*\)|([A-Za-z_$][\w$]*))\s*=>"]
+    scope = {}
+    for i, line in enumerate(lines):
+        names = set()
+        for p in pats:
+            for m in re.finditer(p, line):
+                names.update(g for g in m.groups() if g)
+        if lang == "sh":
+            for m in re.finditer(r"\bwhile\b.*?\bread\s+((?:-\w+\s+(?:'[^']*'\s+|\"[^\"]*\"\s+)?)*)"
+                                 r"([A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*)", line):
+                names.update(m.group(2).split())
+        if not names:
+            continue
+        indent = len(line) - len(line.lstrip())
+        j = i
+        while True:
+            scope.setdefault(j, set()).update(names)
+            j += 1
+            if j >= len(lines) or (lines[j].strip() and len(lines[j]) - len(lines[j].lstrip()) <= indent):
+                break
+    return scope
+
+
+def literal_only(name, text):
+    """The name is only ever assigned a non-empty string literal (a record key, not a credential)."""
+    values = re.findall(rf"(?<![\w$.]){re.escape(name)}\s*(?::\s*[\w<>?]+\s*)?=(?![=>])[ \t]*(.*)", text)
+    lit = re.compile(r"""[rRbBuU]?(['"])[^'"$\\{}`]+\1\s*[;,]?\s*((#|//).*)?|[^\s$`'"();&|]+""")
+    return bool(values) and all(lit.fullmatch(v.strip()) for v in values)
+
+
+def credential_prints(path, text, lang):
+    """Findings for one script: every print of a credential's full value."""
+    findings, lines = [], text.splitlines()
+    scope = bindings(lines, lang)
+
+    def report(line_no, names, bound):
+        for name in dict.fromkeys(names):
+            if name in bound or literal_only(name, text):
+                continue
+            findings.append(f"{path}:{line_no}: prints {name} in full → write it where it is used (the app's ignored "
+                            f"env file, the host's env command on stdin, an owner-only file outside the repo) "
+                            f"and print a prefix; a deliberate print carries "
+                            f"`{ALLOW_PRINT}: <reason>` on the line (git-workflow references/env-files.md, "
+                            f"Scripts that create a credential)")
+
+    n = 0
+    while n < len(lines):
+        first, line = n, lines[n]
+        n += 1
+        if lang == "sh":
+            while line.endswith("\\") and n < len(lines):
+                line, n = line[:-1] + " " + lines[n], n + 1
+        stripped = line.lstrip()
+        if stripped.startswith(("#", "//", "*", "/*")):
+            continue
+        bound = scope.get(first, set())
+        doc = HEREDOC.search(line) if lang == "sh" else None
+        if doc:   # cat <<EOF ... EOF prints its body; <<'EOF' and <<\EOF expand nothing
+            end = n
+            while end < len(lines) and (lines[end].lstrip("\t") if doc["dash"] else lines[end]) != doc["word"]:
+                end += 1
+            body, n = lines[n:end], end + 1
+            if (doc["q"] or doc["bs"] or ALLOW_RE.search(line) or re.search(r"(\$\(|`)\s*$", line[:doc.start(1)])
+                    or not sh_output(line, doc.end(1))[1]):   # quoted, allowed, captured by $( ), or to a file
+                continue
+            for k, b in enumerate(body):
+                report(first + 2 + k, sh_names(b.replace("\\$", "")), bound)
+            continue
+        if not PRINT_CALL[lang].search(line):
+            continue
+        while lang != "sh" and n < len(lines) and n - first < 12 and any(
+                code_text(line, m.end(), lang, ")")[1] < 0 for m in PRINT_CALL[lang].finditer(line)):
+            line, n = line + "\n" + lines[n], n + 1   # a call that goes on to the next lines
+        if ALLOW_RE.search(line):
+            continue
+        if lang != "sh":
+            line = re.sub(r"\[\s*(['\"])([A-Za-z_]\w*)\1\s*\]", r".\2", line)   # data["token"] is data.token
+        names = []
+        for m in PRINT_CALL[lang].finditer(line):
+            if lang == "sh":
+                names += sh_printed_names(line, m.start(1), m.end())
+                continue
+            code, _ = code_text(line, m.end(), lang, ")")
+            if lang == "py" and re.search(r"\bfile\s*=(?!=)(?!\s*sys\.std(out|err)\b)", code):
+                continue   # print(key, file=f) writes the file
+            names += printed_names(code, bound)
+        report(first + 1, names, bound)
+    return findings
+
+
+def script_files():
+    """Scripts in scope for rule 3: under scripts/, or named *seed*, *provision*, *bootstrap*."""
+    out = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                         capture_output=True, check=True, env=GIT_ENV).stdout.decode("utf-8", "replace")
+    for p in sorted(set(filter(None, out.split("\0")))):
+        parts = p.split("/")
+        lang = SCRIPT_LANG.get(os.path.splitext(p)[1].lower())
+        if (not lang or set(parts[:-1]) & SKIP_DIRS or p.endswith(".min.js")
+                or not ("scripts" in parts[:-1] or SCRIPT_NAME.search(parts[-1]))):
+            continue
+        yield p, lang
+
+
 def main(argv):
     # A finding holds "→". A Windows pipe encodes with the ANSI code page (cp1252), where print
     # then raises UnicodeEncodeError: exit 1 and a traceback, no finding. UTF-8 everywhere.
@@ -204,10 +607,10 @@ def main(argv):
 
     findings = []
     bundled = bundled_env_files()
-    local = sorted(n for n in os.listdir(".") if env_file(n) and os.path.isfile(n))
+    local = {n for n in os.listdir(".") if env_file(n) and os.path.isfile(n)}
 
-    # 1: client values hold no secret
-    for name in local:
+    # 1: client values hold no secret (a bundled file below the root too: rule 2 skips env files)
+    for name in sorted(local | {p for p in bundled if os.path.isfile(p)}):
         whole_file_client = name in bundled
         for n, line in enumerate(read_lines(name), 1):
             m = KEY_LINE.match(line)
@@ -264,8 +667,27 @@ def main(argv):
                 kind = secret_kind(line)
                 if kind:
                     findings.append(f"{p}:{n}: holds {kind} in a file outside the env files → delete the file; "
-                                    f"a script prints a created credential once and writes it nowhere")
+                                    f"a script writes a created credential to an env file, the host or an owner-only file "
+                                    f"outside the repo")
                     break
+
+    # 3: a script prints no credential in full
+    if "--no-files" not in flags:
+        try:
+            scripts = list(script_files())
+        except (OSError, subprocess.CalledProcessError):
+            print("check_env: git ls-files failed (not a git repo?)", file=sys.stderr)
+            return 2
+        for p, lang in scripts:
+            try:
+                if os.path.getsize(p) > MAX_BYTES:
+                    continue
+                with open(p, "rb") as f:
+                    data = f.read()
+            except OSError:
+                continue
+            if b"\0" not in data[:4096]:
+                findings += credential_prints(p, data.decode("utf-8", "replace"), lang)
 
     if findings:
         print(f"check_env: {len(findings)} finding(s) (values not shown)")
