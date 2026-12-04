@@ -91,6 +91,11 @@ each JWT carries a `sid` that must be a live row in `auth_sessions`, checked on 
 `revokeUserSessions()` ends all of a user's sessions, and deleting a user cascades. Rows
 slide their expiry (30 days) at most once a day.
 
+Actions that cannot be undone use `requireRecentSignIn()` instead of `requireUserId()`: the
+session must come from a real sign-in in the last 10 minutes (`signedInAt`, stamped into the
+signed JWT at sign-in only, never on refresh or `update()`), else 403 with `details.reauth`
+and the client asks the user to sign in again. Deleting the account uses it (#105).
+
 CSRF: Auth.js guards its own routes with its CSRF token. For our API, `getUserId()` treats
 a cross-site request (`Sec-Fetch-Site`, else `Origin` vs `Host`) as anonymous and
 `requireUserId()` answers 403, so another site can't act with the user's cookie. Same-site
