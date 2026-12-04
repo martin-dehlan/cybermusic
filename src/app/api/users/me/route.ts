@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { withErrors, Unauthorized } from "@/lib/api-error";
 import { parseJson } from "@/lib/api-validate";
-import { requireUserId } from "@/lib/api-auth";
+import { requireRecentSignIn, requireUserId } from "@/lib/api-auth";
 import { rateLimit } from "@/lib/rate-limit";
 import { profileUpdateSchema } from "@/features/profile/schemas";
 import { getPublicProfile, updateProfile } from "@/features/profile/server/profile";
@@ -28,7 +28,8 @@ export const PATCH = withErrors(async (req) => {
 export const DELETE = withErrors(async (req) => {
   await rateLimit(req as NextRequest, { limit: 10, windowMs: 60_000, scope: "account-delete" });
   await parseJson(req, deleteAccountSchema);
-  const userId = await requireUserId();
+  // Deleting cannot be undone: a stolen or left-open session must not be enough (#105).
+  const userId = await requireRecentSignIn();
   const db = await getDb();
   const report = await deleteAccount(db, getPinataOrNull(new URL(req.url).origin), userId);
   if (!report) throw Unauthorized();

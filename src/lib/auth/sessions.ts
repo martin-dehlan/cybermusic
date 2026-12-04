@@ -2,6 +2,26 @@ import type { Db } from "@/lib/db";
 
 /** Session lifetime, shared by the Auth.js JWT (`session.maxAge`) and the registry row. */
 export const SESSION_MAX_AGE_S = 30 * 24 * 60 * 60;
+/**
+ * How recent a sign-in must be for actions that cannot be undone (deleting the account, #105).
+ * A stolen or left-open session is usually older than this.
+ */
+export const REAUTH_MAX_AGE_S = 10 * 60;
+
+/**
+ * Whether a session's sign-in time (`signedInAt` in the signed JWT, unix seconds) is recent
+ * enough. Missing or malformed counts as old (sessions from before #105 have none); a time more
+ * than a minute in the future is refused too.
+ */
+export function isRecentSignIn(signedInAt: unknown, now: number, maxAgeS = REAUTH_MAX_AGE_S): boolean {
+  return (
+    typeof signedInAt === "number" &&
+    Number.isFinite(signedInAt) &&
+    signedInAt <= now + 60 &&
+    now - signedInAt <= maxAgeS
+  );
+}
+
 /** Slide a row's expiry forward at most once per this interval (one write per day per session). */
 export const SESSION_REFRESH_S = 24 * 60 * 60;
 

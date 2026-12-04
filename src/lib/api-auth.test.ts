@@ -9,7 +9,7 @@ vi.mock("next/headers", () => ({ headers: async () => reqHeaders }));
 const testDb = memoryDb();
 vi.mock("./db", () => ({ getDb: async () => testDb }));
 
-import { getUserId, isSameOriginRequest, requireAdmin, requireUserId } from "./api-auth";
+import { getUserId, isSameOriginRequest, requireAdmin, requireRecentSignIn, requireUserId } from "./api-auth";
 
 beforeEach(() => {
   reqHeaders = new Headers({ host: "app.example", "sec-fetch-site": "same-origin" });
@@ -51,6 +51,31 @@ describe("requireUserId", () => {
     mockAuth.mockResolvedValue(null);
     await expect(requireUserId()).rejects.toMatchObject({ status: 401 });
     await expect(requireUserId()).rejects.toBeInstanceOf(HttpError);
+  });
+});
+
+describe("requireRecentSignIn (#105)", () => {
+  beforeEach(() => mockAuth.mockReset());
+  const nowS = () => Math.floor(Date.now() / 1000);
+
+  it("returns the id for a sign-in in the last 10 minutes", async () => {
+    mockAuth.mockResolvedValue({ user: { id: "u1" }, signedInAt: nowS() - 60 });
+    expect(await requireRecentSignIn()).toBe("u1");
+  });
+
+  it("throws 403 with details.reauth for an older sign-in, or none", async () => {
+    for (const signedInAt of [nowS() - 11 * 60, undefined]) {
+      mockAuth.mockResolvedValue({ user: { id: "u1" }, signedInAt });
+      await expect(requireRecentSignIn()).rejects.toMatchObject({ status: 403, details: { reauth: true } });
+    }
+  });
+
+  it("throws 401 without a session and 403 cross-site", async () => {
+    mockAuth.mockResolvedValue(null);
+    await expect(requireRecentSignIn()).rejects.toMatchObject({ status: 401 });
+    reqHeaders = new Headers({ host: "app.example", "sec-fetch-site": "cross-site" });
+    mockAuth.mockResolvedValue({ user: { id: "u1" }, signedInAt: nowS() });
+    await expect(requireRecentSignIn()).rejects.toMatchObject({ status: 403 });
   });
 });
 

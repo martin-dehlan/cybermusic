@@ -11,7 +11,7 @@ const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
 export function AccountData() {
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState("");
-  const { state, remove } = useDeleteAccount();
+  const { state, remove, signInAgain } = useDeleteAccount();
   const inputId = useId();
   const hintId = useId();
   const deleting = state.kind === "deleting";
@@ -96,6 +96,20 @@ export function AccountData() {
             <p role="alert" className="text-sm text-red-400">
               Your account could not be deleted. Try again.
             </p>
+          )}
+          {state.kind === "reauth" && (
+            <div role="alert" className="space-y-2">
+              <p className="text-sm text-zinc-300">
+                Deleting your account needs a recent sign-in. Sign in again, then delete it from your profile.
+              </p>
+              <button
+                type="button"
+                onClick={signInAgain}
+                className={`px-3 py-1.5 border border-zinc-700 rounded-lg text-sm hover:bg-zinc-800 transition ${FOCUS}`}
+              >
+                Sign in again
+              </button>
+            </div>
           )}
           {state.kind === "signedOut" && (
             <p role="alert" className="text-sm text-red-400">

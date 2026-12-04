@@ -36,6 +36,15 @@ test("account API: delete needs the confirm word and a same-site session, then t
   expect(await del({ confirm: "delete" }, { "sec-fetch-site": "cross-site" })).toBe(403);
   expect((await request.delete("/api/users/me", { headers: json, data: { confirm: "delete" } })).status()).toBe(401);
 
+  // A sign-in older than 10 minutes is not enough to delete (#105); the account stays.
+  const stale = await request.delete("/api/users/me", {
+    headers: await sessionHeaders(id, json, { signedInAt: Math.floor(Date.now() / 1000) - 11 * 60 }),
+    data: { confirm: "delete" },
+  });
+  expect(stale.status()).toBe(403);
+  expect((await stale.json()).details).toEqual({ reauth: true });
+  expect((await request.get(`/api/users/${id}`)).status()).toBe(200);
+
   const res = await request.delete("/api/users/me", { headers: await sessionHeaders(id, json), data: { confirm: "delete" } });
   expect(res.status()).toBe(200);
   expect(await res.json()).toEqual({ songsDeleted: 0, songsKept: 0 });
@@ -59,4 +68,19 @@ test("account page: delete from your profile signs you out", async ({ page, cont
 
   await expect(page).toHaveURL(/\/$/, { timeout: 15_000 });
   await expect(page.getByRole("link", { name: /get started/i })).toBeVisible({ timeout: 15_000 });
+});
+
+test("account page: an old sign-in asks you to sign in again and keeps the account", async ({ page, context, baseURL, request }) => {
+  const id = newUser();
+  await context.addCookies([await sessionCookie(id, baseURL!, { signedInAt: Math.floor(Date.now() / 1000) - 11 * 60 })]);
+  await page.goto("/profile");
+  const section = page.getByRole("region", { name: "Your data" });
+  await section.getByRole("button", { name: "Delete account" }).click({ timeout: 15_000 });
+  await section.getByLabel(/type "delete" to confirm/i).fill("delete");
+  await section.getByRole("button", { name: "Delete my account" }).click();
+
+  await expect(section.getByText(/needs a recent sign-in/i)).toBeVisible({ timeout: 15_000 });
+  expect((await request.get(`/api/users/${id}`)).status()).toBe(200);
+  await section.getByRole("button", { name: "Sign in again" }).click();
+  await expect(page).toHaveURL(/\/login$/, { timeout: 15_000 });
 });

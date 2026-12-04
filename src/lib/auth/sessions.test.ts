@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { memoryDb } from "@/lib/testing/memory-db";
 import type { Db } from "@/lib/db";
 import {
+  REAUTH_MAX_AGE_S,
+  isRecentSignIn,
   SESSION_MAX_AGE_S,
   SESSION_REFRESH_S,
   createSession,
@@ -129,5 +131,23 @@ describe("auth session registry", () => {
     expect(await touchSession(db, wallet, "u1")).toBe("dead");
     expect(await touchSession(db, github, "u1")).toBe("live");
     expect(await touchSession(db, otherUser, "u2")).toBe("live");
+  });
+});
+
+describe("isRecentSignIn (#105)", () => {
+  const now = 1_800_000_000;
+  it("accepts a sign-in within the window, up to its edge", () => {
+    expect(isRecentSignIn(now, now)).toBe(true);
+    expect(isRecentSignIn(now - REAUTH_MAX_AGE_S, now)).toBe(true);
+  });
+  it("refuses an older sign-in", () => {
+    expect(isRecentSignIn(now - REAUTH_MAX_AGE_S - 1, now)).toBe(false);
+  });
+  it("refuses a missing or malformed time (sessions from before #105)", () => {
+    for (const v of [undefined, null, "1800000000", NaN, Infinity]) expect(isRecentSignIn(v, now)).toBe(false);
+  });
+  it("refuses a time more than a minute in the future", () => {
+    expect(isRecentSignIn(now + 60, now)).toBe(true);
+    expect(isRecentSignIn(now + 61, now)).toBe(false);
   });
 });

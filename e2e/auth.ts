@@ -50,10 +50,14 @@ export function addOAuthIdentity(userId: string, providerAccountId: string): voi
   }
 }
 
+/** `signedInAt` (unix seconds) as sign-in stamps it; default now. An old one tests the re-auth check (#105). */
+type SessionOpts = { signedInAt?: number };
+const nowS = () => Math.floor(Date.now() / 1000);
+
 /** A real Auth.js session cookie for `userId`, for `context.addCookies` in browser tests. */
-export async function sessionCookie(userId: string, baseURL: string) {
+export async function sessionCookie(userId: string, baseURL: string, opts: SessionOpts = {}) {
   const token = await encode({
-    token: { sub: userId, userId, name: "E2E", sid: registerSession(userId) },
+    token: { sub: userId, userId, name: "E2E", sid: registerSession(userId), signedInAt: opts.signedInAt ?? nowS() },
     secret: E2E_AUTH_SECRET,
     salt: COOKIE,
   });
@@ -63,10 +67,11 @@ export async function sessionCookie(userId: string, baseURL: string) {
 /** Request headers carrying a real Auth.js session for `userId` (the way a browser would). */
 export async function sessionHeaders(
   userId: string,
-  extra: Record<string, string> = {}
+  extra: Record<string, string> = {},
+  opts: SessionOpts = {}
 ): Promise<Record<string, string>> {
   const token = await encode({
-    token: { sub: userId, userId, name: "E2E", sid: registerSession(userId) },
+    token: { sub: userId, userId, name: "E2E", sid: registerSession(userId), signedInAt: opts.signedInAt ?? nowS() },
     secret: E2E_AUTH_SECRET,
     salt: COOKIE,
   });
