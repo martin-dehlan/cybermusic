@@ -65,6 +65,9 @@
   "overrides": {
     "valtio": {
       "use-sync-external-store": "^1.4.0"
+    },
+    "@sentry/bundler-plugins": {
+      "glob": "^14.0.6"
     }
   }
 }
