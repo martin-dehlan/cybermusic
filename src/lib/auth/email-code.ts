@@ -86,6 +86,8 @@ export async function issueCode(db: Db, secret: string, email: string, now: numb
   const spent = await db.first<{ sent: number }>("SELECT sent FROM mail_budget WHERE day = ?", day);
   if (spent && spent.sent >= DAILY_MAIL_CAP) return { ok: false, reason: "budget" };
 
+  // Counted before the per-address check, on purpose: a client's refused tries (too soon, a
+  // failed mail) use its hourly slots too, so hammering one address costs the client as well.
   const ipHash = await hmacHex(secret, `email-code-ip:${ip}`);
   const ipRes = await db.run(
     `INSERT INTO email_code_ip_sends (ip_hash, window_start, sends) VALUES (?, ?, 1)

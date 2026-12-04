@@ -85,7 +85,7 @@ database adapter). `POST /api/auth/email/code` stores an HMAC of the code (keyed
 Auth.js secret) in `email_login_codes` and mails it through the Gmail API as `GMAIL_SENDER`
 (`src/lib/mail.ts`); the `email-code` Credentials provider checks it. A code lasts 10 minutes,
 works once and is void after 5 tries. Per address at most one code a minute and 5 an hour, per client IP
-(`cf-connecting-ip`, stored as an HMAC) 10 an hour, and 400 mails a day in total (`mail_budget`,
+(`cf-connecting-ip`, IPv6 by its /64, stored as an HMAC) 10 an hour, and 400 mails a day in total (`mail_budget`,
 below Gmail's consumer limit). These limits live in D1, because the in-memory rate limiter is
 per isolate on Workers. A refused request leaves the live code alone. The proven address is the
 identity (`user_identities`, provider `email`); a GitHub account with the same address stays
