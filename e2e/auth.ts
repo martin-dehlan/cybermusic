@@ -13,6 +13,9 @@ export const E2E_AUTH_SECRET = "e2e-only-auth-secret-not-used-outside-playwright
 export const E2E_GITHUB_CLIENT_ID = "e2e-github-client-id";
 export const E2E_GITHUB_CLIENT_SECRET = "e2e-github-client-secret";
 
+/** Where the e2e server writes the mails it would send (#61; JSON lines, dev fallback of src/lib/mail.ts). */
+export const E2E_MAIL_OUTBOX = path.resolve(process.cwd(), "db", "e2e-mail-outbox.jsonl");
+
 /** The e2e server's SQLite file (playwright.config.ts passes it as CYBERMUSIC_DB_PATH). */
 export const E2E_DB_PATH = path.resolve(process.cwd(), "db", "e2e-test.sqlite");
 

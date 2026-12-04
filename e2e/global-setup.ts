@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import { migrateSqlite } from "../src/lib/migrate-sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import { E2E_MAIL_OUTBOX } from "./auth";
 
 export const SEED = {
   userId: "e2e-user-0000-0000-0000-000000000001",
@@ -15,6 +16,7 @@ export default async function globalSetup() {
   if (!dbPath) throw new Error("CYBERMUSIC_DB_PATH must be set for e2e");
 
   if (fs.existsSync(dbPath)) fs.unlinkSync(dbPath);
+  fs.rmSync(E2E_MAIL_OUTBOX, { force: true });
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
   const db = new Database(dbPath);

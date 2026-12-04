@@ -99,6 +99,16 @@ describe("deleteAccount", () => {
     });
   });
 
+  it("removes a pending email sign-in code of the user's email login, and only that one", async () => {
+    await db.run("INSERT INTO user_identities (provider, provider_account_id, user_id) VALUES ('email', 'ada@example.com', 'ada')");
+    const code = "INSERT INTO email_login_codes (email, code_hash, expires_at, last_sent_at, window_start) VALUES (?, 'h', ?, ?, ?)";
+    await db.run(code, "ada@example.com", NOW + 600, NOW, NOW);
+    await db.run(code, "bob@example.com", NOW + 600, NOW, NOW);
+    await deleteAccount(db, pinata, "ada", NOW);
+    const left = await db.all<{ email: string }>("SELECT email FROM email_login_codes");
+    expect(left.map((r) => r.email)).toEqual(["bob@example.com"]);
+  });
+
   it("opens a track the user claimed on someone else's song but never uploaded", async () => {
     const s = await song("bob");
     const claimed = await track(s, "bob", "ada", "editing");

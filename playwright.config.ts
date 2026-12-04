@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { E2E_AUTH_SECRET, E2E_DB_PATH, E2E_GITHUB_CLIENT_ID, E2E_GITHUB_CLIENT_SECRET } from "./e2e/auth";
+import { E2E_AUTH_SECRET, E2E_DB_PATH, E2E_GITHUB_CLIENT_ID, E2E_GITHUB_CLIENT_SECRET, E2E_MAIL_OUTBOX } from "./e2e/auth";
 
 const PORT = process.env.PLAYWRIGHT_PORT ?? "3100";
 const baseURL = `http://localhost:${PORT}`;
@@ -38,6 +38,8 @@ export default defineConfig({
       AUTH_SECRET: E2E_AUTH_SECRET,
       GITHUB_CLIENT_ID: E2E_GITHUB_CLIENT_ID,
       GITHUB_CLIENT_SECRET: E2E_GITHUB_CLIENT_SECRET,
+      // No Gmail values: sign-in codes land in this file (e2e/email-code.spec.ts reads them).
+      EMAIL_DEV_OUTBOX: E2E_MAIL_OUTBOX,
     },
   },
 });

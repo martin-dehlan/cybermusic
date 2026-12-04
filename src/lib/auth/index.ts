@@ -6,6 +6,9 @@ import { siweProofSchema } from "./schemas";
 import { expectedSiweSite, verifySiweProof } from "./siwe";
 import { rateLimit } from "@/lib/rate-limit";
 import { resolveOAuthUser, resolveWalletUser } from "./identities";
+import { isCodeFormat, normalizeEmail, verifyCode } from "./email-code";
+import { authSecret } from "./secret";
+import { canSendMail } from "@/lib/mail";
 import { SESSION_MAX_AGE_S, createSession, keepsToken, revokeSession, sessionState } from "./sessions";
 
 /** What the session shows about the user, read from the database: wallet and display name. */
@@ -52,8 +55,37 @@ export const { handlers, signIn, signOut, auth } = NextAuth(() => ({
         };
       },
     }),
-    // Email login returns as a one-time code (#61). The old "email" provider accepted any
-    // password for any address and was removed in M0.4 (#5).
+    // Email login with a one-time code (#61), only where mail can go out. Codes come from
+    // POST /api/auth/email/code. (The old "email" provider accepted any password for any
+    // address and was removed in M0.4, #5.)
+    ...(canSendMail()
+      ? [
+          Credentials({
+            id: "email-code",
+            name: "Email",
+            credentials: {
+              email: { type: "email" },
+              code: { type: "text" },
+            },
+            async authorize(credentials, request) {
+              try {
+                await rateLimit(request, { limit: 20, windowMs: 60_000, scope: "email-code-sign-in" });
+              } catch {
+                return null;
+              }
+              const email = normalizeEmail(credentials?.email);
+              const code = credentials?.code;
+              if (!email || !isCodeFormat(code)) return null;
+
+              const db = await getDb();
+              if (!(await verifyCode(db, authSecret(), email, code, Math.floor(Date.now() / 1000)))) return null;
+              // The address is the identity: it was just proven by the code.
+              const id = await resolveOAuthUser(db, "email", email, null);
+              return { id };
+            },
+          }),
+        ]
+      : []),
   ],
   callbacks: {
     async jwt({ token, user, account, trigger }) {

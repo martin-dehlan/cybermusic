@@ -76,9 +76,22 @@ single use; OAuth accounts map to one app user through `user_identities`. Detail
 
 A wallet can be linked to an existing account (SIWE proof for `link-wallet`) and unlinked
 again from the own profile. Unlinking is refused while the wallet is the account's only way
-to sign in (`hasNonWalletSignIn`; email login, #61, must extend it). After unlinking, signing
+to sign in (`hasNonWalletSignIn`: an OAuth or email identity). After unlinking, signing
 in with that wallet creates a new, separate account; accounts are never merged. Unlinking also
 ends the account's sessions that the wallet signed in (`auth_sessions.method = 'siwe'`).
+
+Email sign-in (#61) is a 6-digit one-time code, not Auth.js's email provider (that one needs a
+database adapter). `POST /api/auth/email/code` stores an HMAC of the code (keyed with the
+Auth.js secret) in `email_login_codes` and mails it through the Gmail API as `GMAIL_SENDER`
+(`src/lib/mail.ts`); the `email-code` Credentials provider checks it. A code lasts 10 minutes,
+works once and is void after 5 tries. Per address at most one code a minute and 5 an hour, and
+400 mails a day in total (`mail_budget`, below Gmail's consumer limit); these limits live in
+D1, because the in-memory rate limiter is per isolate on Workers. The proven address is the
+identity (`user_identities`, provider `email`); a GitHub account with the same address stays
+a separate account. Without the Gmail values, dev and e2e write mails to the server log or
+`EMAIL_DEV_OUTBOX`, and production shows no email sign-in. If Google revokes the refresh
+token (password change, 6 months unused), sending fails with `invalid_grant` in the log:
+redo step 4 of the setup on #61.
 
 Admins (`users.is_admin`, M1.6) are checked with `requireAdmin()`, which reads the flag from
 the database on every call, so revoking takes effect at once. Nobody is admin by default; grant
