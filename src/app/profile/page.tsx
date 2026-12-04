@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { Avatar } from "@/features/profile/components/Avatar";
 import { EditProfile } from "@/features/profile/components/EditProfile";
 import { useProfile } from "@/features/profile/hooks/useProfile";
+import { AccountData } from "@/features/account/components/AccountData";
 import type { PublicProfile } from "@/features/profile/schemas";
 import type { Song } from "@/types";
 
@@ -154,6 +155,13 @@ function ProfileView({ pathId, profileId }: { pathId: string | null; profileId: 
       )}
 
       <ProfileSongs profileId={profile.id} />
+
+      {isOwnProfile && (
+        <section aria-labelledby="account-heading" className="mt-12 p-4 rounded-xl border border-zinc-800">
+          <h2 id="account-heading" className="text-sm font-semibold mb-3">Your data</h2>
+          <AccountData />
+        </section>
+      )}
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { Forbidden, Unauthorized } from "./api-error";
+import { isRecentSignIn } from "@/lib/auth/sessions";
+import { Forbidden, HttpError, Unauthorized } from "./api-error";
 
 type HeaderSource = Pick<Headers, "get">;
 
@@ -42,6 +43,23 @@ export async function requireUserId(): Promise<string> {
   if (!isSameOriginRequest(await headers())) throw Forbidden("Cross-site request");
   const id = await getUserId();
   if (!id) throw Unauthorized();
+  return id;
+}
+
+/**
+ * Like requireUserId, for actions that cannot be undone (deleting the account, #105): the session
+ * must also come from a sign-in in the last REAUTH_MAX_AGE_S. Otherwise 403 with
+ * `details.reauth`, and the client asks the user to sign in again.
+ */
+export async function requireRecentSignIn(): Promise<string> {
+  if (!isSameOriginRequest(await headers())) throw Forbidden("Cross-site request");
+  const session = await auth();
+  const id = session?.user?.id;
+  if (!id) throw Unauthorized();
+  const signedInAt = (session as { signedInAt?: unknown }).signedInAt;
+  if (!isRecentSignIn(signedInAt, Math.floor(Date.now() / 1000))) {
+    throw new HttpError(403, "Sign in again to continue", { reauth: true });
+  }
   return id;
 }
 

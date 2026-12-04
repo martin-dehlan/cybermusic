@@ -146,7 +146,8 @@ export async function releaseUserUploads(
   now = Math.floor(Date.now() / 1000)
 ): Promise<UnpinReport> {
   const rows = await db.all<{ cid: string }>(
-    "SELECT DISTINCT cid FROM uploads WHERE user_id = ? AND status = 'complete' AND cid IS NOT NULL",
+    // NFT metadata can be referenced on-chain only (tokenURI): kept, as in the sweep.
+    "SELECT DISTINCT cid FROM uploads WHERE user_id = ? AND status = 'complete' AND cid IS NOT NULL AND kind <> 'metadata'",
     userId
   );
   // The account is going: its uploads cannot be "about to be attached" any more (no settle).

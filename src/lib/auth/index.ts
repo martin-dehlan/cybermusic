@@ -73,6 +73,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth(() => ({
       // (signed out, revoked, user deleted). Returning null clears the cookie.
       if (signingIn) {
         token.sid = await createSession(await getDb(), token.userId as string, account?.provider ?? "unknown");
+        // When this sign-in happened, for actions that need a recent one (requireRecentSignIn).
+        // It sits in the signed JWT, so the client cannot move it.
+        token.signedInAt = Math.floor(Date.now() / 1000);
       } else {
         if (typeof token.sid !== "string" || typeof token.userId !== "string") return null;
         // "unknown" = D1 unreachable: keep the session rather than sign everyone out for good.
@@ -90,6 +93,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth(() => ({
     async session({ session, token }) {
       session.user.id = token.userId as string;
       (session.user as { address?: string }).address = token.address as string | undefined;
+      (session as { signedInAt?: number }).signedInAt =
+        typeof token.signedInAt === "number" ? token.signedInAt : undefined;
       return session;
     },
   },

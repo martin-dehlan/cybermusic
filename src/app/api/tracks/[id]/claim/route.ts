@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { DELETED_USER_ID } from "@/lib/deleted-user";
 import { requireUserId } from "@/lib/api-auth";
 import { getDb, toCamel } from "@/lib/db";
 import { createNotification } from "@/features/social/notifications";
@@ -37,7 +38,7 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
       )
     : null;
 
-  if (trackFull && song && song.creator_id !== userId) {
+  if (trackFull && song && song.creator_id !== userId && song.creator_id !== DELETED_USER_ID) {
     await createNotification(
       song.creator_id,
       "track_claimed",
