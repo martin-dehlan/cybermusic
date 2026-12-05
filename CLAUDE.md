@@ -44,8 +44,9 @@ Read `docs/architecture.md` (layout, identity) and `docs/conventions.md` (rules 
   `bash scripts/check_secrets.sh`, `node scripts/check_web_layers.mjs origin/main`,
   `node scripts/check_web_ui_rules.mjs origin/main` (skips `.ui-rules-ignore`),
   `node scripts/check_web_release.mjs` (env names, prebuild guard),
+  `node scripts/check_test_card.mjs <card.md>` (test card: every row agent with a passing spec, or owner with a reason),
   `python3 scripts/check_copy.py <built page.html>` (before a prod deploy of changed public English copy: no AI tells),
-  `python3 scripts/check_prices.py <built page.html>` (same time, every language: prices, plans, trials = `store/facts.json`; the app sells nothing yet, so there is no facts file until it does)
+  `python3 scripts/check_prices.py <built page.html>` (same time, every language: prices, plans, trials = `store/facts.json`; the app sells nothing yet: skip it until `store/facts.json` exists, with values read in the dashboard, never from copy)
 - Cloudflare resources: only ones cybermusic created (list on #1). Never touch chainship's Worker, zone or routes.
 - Wallet UI only through `src/features/web3/lazy.tsx` (client-only islands): wagmi/RainbowKit must stay out of the server bundle
 
