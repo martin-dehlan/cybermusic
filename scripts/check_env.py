@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-# skills@ca037b5 (managed by skills/sync.sh, edit it there)
+# skills@32f0326 (managed by skills/sync.sh, edit it there)
 """Env guard: no secret in a value a client can read, no secret left in a file a script wrote.
 
 The rules are git-workflow, references/env-files.md. Values are never printed: a finding names
 the file, the line, the variable and the kind of secret.
 
-Usage: python3 scripts/check_env.py [--process-env] [--no-files]
+Usage: python3 scripts/check_env.py [--process-env] [--no-files] [--scripts-root DIR]
        python3 scripts/check_env.py --names NAME[,NAME...] (--in FILE | --process-env)
-       run from the app root (the folder with package.json or pubspec.yaml)
+       run from the app root (the folder with package.json or pubspec.yaml); an app in a subfolder
+       below the synced scripts/ runs it from that subfolder, with ../scripts in rule 3:
+       cd frontend && python3 ../scripts/check_env.py --scripts-root ..
   --names        only check that these names are set (not empty, as dotenv reads it) in FILE, or
                  in the environment with --process-env: the check after the owner filled in
                  values. Prints set / missing / empty per name, never a value; a missing name
@@ -15,6 +17,8 @@ Usage: python3 scripts/check_env.py [--process-env] [--no-files]
   --process-env  also check this process's environment: the build step runs it this way, so a
                  secret set in the host for a client variable stops the build before it is inlined
   --no-files     skip rules 2 and 3 (the build image has no local files to scan)
+  --scripts-root rule 3 also reads DIR/scripts (DIR: the folder that holds scripts/, such as ..),
+                 which lies outside an app folder below it; the pre-commit hook passes it then
 
 Rules:
   1. A client value holds no secret. Client values: every NEXT_PUBLIC_, VITE_, EXPO_PUBLIC_ and
@@ -553,17 +557,19 @@ def credential_prints(path, text, lang):
     return findings
 
 
-def script_files():
-    """Scripts in scope for rule 3: under scripts/, or named *seed*, *provision*, *bootstrap*."""
-    out = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-                         capture_output=True, check=True, env=GIT_ENV).stdout.decode("utf-8", "replace")
+def script_files(base=None):
+    """Scripts in scope for rule 3: under scripts/, or named *seed*, *provision*, *bootstrap*.
+    base: only base/scripts, named by their path from here (../scripts/seed.sh)."""
+    cmd = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+    out = subprocess.run(cmd + (["--", "scripts"] if base else []), cwd=base, capture_output=True,
+                         check=True, env=GIT_ENV).stdout.decode("utf-8", "replace")
     for p in sorted(set(filter(None, out.split("\0")))):
         parts = p.split("/")
         lang = SCRIPT_LANG.get(os.path.splitext(p)[1].lower())
         if (not lang or set(parts[:-1]) & SKIP_DIRS or p.endswith(".min.js")
                 or not ("scripts" in parts[:-1] or SCRIPT_NAME.search(parts[-1]))):
             continue
-        yield p, lang
+        yield (os.path.normpath(os.path.join(base, p)).replace(os.sep, "/") if base else p), lang
 
 
 def main(argv):
@@ -572,10 +578,16 @@ def main(argv):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    opts, flags, names, source = list(argv), set(), [], None
+    opts, flags, names, source, scripts_root = list(argv), set(), [], None, None
     while opts:
         a = opts.pop(0)
-        if a in ("--names", "--in"):
+        if a == "--scripts-root":
+            if not opts or opts[0].startswith("--") or not os.path.isdir(opts[0]):
+                print("check_env: --scripts-root needs the folder that holds scripts/", file=sys.stderr)
+                return 2
+            scripts_root = opts.pop(0)
+            flags.add(a)
+        elif a in ("--names", "--in"):
             if not opts or opts[0].startswith("--"):
                 print(f"check_env: {a} needs a value", file=sys.stderr)
                 return 2
@@ -594,7 +606,12 @@ def main(argv):
             print(f"check_env: unknown option {a}", file=sys.stderr)
             return 2
     if not (os.path.isfile("package.json") or os.path.isfile("pubspec.yaml")):
-        print("check_env: run from the app root (package.json or pubspec.yaml)", file=sys.stderr)
+        print("check_env: run from the app root (package.json or pubspec.yaml); an app in a subfolder "
+              "below scripts/ runs it from that subfolder (cd frontend && python3 ../scripts/check_env.py --scripts-root ..)",
+              file=sys.stderr)
+        return 2
+    if "--scripts-root" in flags and ("--names" in flags or "--no-files" in flags):
+        print("check_env: --scripts-root widens rule 3, so not with --names or --no-files", file=sys.stderr)
         return 2
     if "--names" in flags:
         if not names or "--no-files" in flags or (("--in" in flags) == ("--process-env" in flags)):
@@ -675,6 +692,10 @@ def main(argv):
     if "--no-files" not in flags:
         try:
             scripts = list(script_files())
+            if scripts_root:   # the same file twice (DIR is this folder) is read once
+                seen = {os.path.normcase(os.path.realpath(p)) for p, _ in scripts}
+                scripts += [(p, lang) for p, lang in script_files(scripts_root)
+                            if os.path.normcase(os.path.realpath(p)) not in seen]
         except (OSError, subprocess.CalledProcessError):
             print("check_env: git ls-files failed (not a git repo?)", file=sys.stderr)
             return 2
