@@ -100,8 +100,11 @@ session:
   taste choice, a check on a real device or in an account only they have. A `secret` names each
   variable as the code reads it and its file (see *Env files*).
 - `Done: <merged PR link or "no PR"> - <one sentence>` when nothing waits for the owner. An open
-  PR is `Needs owner: review`, not `Done`; a merged change that should ship is `Done` only once
-  it is deployed (name the deployment), else say the deploy is still open.
+  PR is `Needs owner: review`, not `Done`; one that changes a page beyond its copy adds its
+  preview: `Needs owner: review - <PR link>, preview <URL>` (no preview deploy for the branch:
+  before and after screenshots of each changed page in a PR comment instead). A merged change
+  that should ship is `Done` only once it is deployed (name the deployment), else say the deploy
+  is still open.
 
 ## Relayed owner decisions
 
