@@ -44,7 +44,9 @@ Read `docs/architecture.md` (layout, identity) and `docs/conventions.md` (rules 
   `bash scripts/check_secrets.sh`, `node scripts/check_web_layers.mjs origin/main`,
   `node scripts/check_web_ui_rules.mjs origin/main` (skips `.ui-rules-ignore`),
   `node scripts/check_web_release.mjs` (env names, prebuild guard),
-  `python3 scripts/check_copy.py <built page.html>` (before a prod deploy of changed public English copy: no AI tells)
+  `node scripts/check_test_card.mjs <card.md>` (test card: every row agent with a passing spec, or owner with a reason),
+  `python3 scripts/check_copy.py <built page.html>` (before a prod deploy of changed public English copy: no AI tells),
+  `python3 scripts/check_prices.py <built page.html>` (same time, every language: prices, plans, trials = `store/facts.json`; the app sells nothing yet: skip it until `store/facts.json` exists, with values read in the dashboard, never from copy)
 - Cloudflare resources: only ones cybermusic created (list on #1). Never touch chainship's Worker, zone or routes.
 - Wallet UI only through `src/features/web3/lazy.tsx` (client-only islands): wagmi/RainbowKit must stay out of the server bundle
 
@@ -98,7 +100,9 @@ session:
 - `Needs owner: <secret|review|decision|device> - <what exactly>` when only the owner can unblock
   you: a value or login only they have, a PR that waits for their review or merge, a product or
   taste choice, a check on a real device or in an account only they have. A `secret` names each
-  variable as the code reads it and its file (see *Env files*).
+  variable as the code reads it and its file (see *Env files*). Steps it gives the owner in a
+  console follow git-workflow *owner-steps*: each screen's deep link and account, labels as on
+  screen, no step that waits.
 - `Done: <merged PR link or "no PR"> - <one sentence>` when nothing waits for the owner. An open
   PR is `Needs owner: review`, not `Done`; one that changes a page beyond its copy adds its
   preview: `Needs owner: review - <PR link>, preview <URL>` (no preview deploy for the branch:
