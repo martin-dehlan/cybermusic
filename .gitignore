@@ -82,6 +82,7 @@ db/*.sqlite-wal
 /db/e2e-test.sqlite
 /db/e2e-test.sqlite-shm
 /db/e2e-test.sqlite-wal
+/db/e2e-mail-outbox.jsonl
 
 # Supabase CLI state (not used here; keeps scripts/check_secrets.sh generic)
 supabase/.temp/

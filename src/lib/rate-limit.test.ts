@@ -76,3 +76,25 @@ describe("rateLimit with a plain Request (Auth.js authorize)", () => {
     await expect(rateLimit(req, { limit: 3, windowMs: 60_000, scope: "plain-request-test" })).rejects.toMatchObject({ status: 429 });
   });
 });
+
+describe("clientIp", () => {
+  it("prefers Cloudflare's cf-connecting-ip over a client-sent x-forwarded-for", async () => {
+    const { clientIp } = await import("./rate-limit");
+    const h = (o: Record<string, string>) => ({ headers: new Headers(o) });
+    expect(clientIp(h({ "cf-connecting-ip": "203.0.113.5", "x-forwarded-for": "1.2.3.4" }))).toBe("203.0.113.5");
+    expect(clientIp(h({ "x-forwarded-for": "1.2.3.4, 5.6.7.8" }))).toBe("1.2.3.4");
+    expect(clientIp(h({}))).toBe("unknown");
+  });
+
+  it("counts an IPv6 client by its /64, so switching addresses inside it doesn't help", async () => {
+    const { clientIp, limitKeyOfIp } = await import("./rate-limit");
+    const h = (ip: string) => ({ headers: new Headers({ "cf-connecting-ip": ip }) });
+    expect(clientIp(h("2001:db8:0:1::a"))).toBe(clientIp(h("2001:0db8:0000:0001:ffff:1:2:3")));
+    expect(clientIp(h("2001:db8:0:1::a"))).toBe("2001:db8:0:1::/64");
+    expect(clientIp(h("2001:db8:0:2::a"))).not.toBe(clientIp(h("2001:db8:0:1::a")));
+    expect(limitKeyOfIp("::1")).toBe("0:0:0:0::/64");
+    expect(limitKeyOfIp("::ffff:192.0.2.1")).toBe("192.0.2.1");
+    expect(limitKeyOfIp("192.0.2.1")).toBe("192.0.2.1");
+    expect(limitKeyOfIp("not:an::ip::")).toBe("not:an::ip::");
+  });
+});

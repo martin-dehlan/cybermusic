@@ -3,9 +3,11 @@ import type { Db } from "@/lib/db";
 import { isUniqueViolation } from "./siwe";
 
 /**
- * The app user for an OAuth account (GitHub now, Google later). Creates the user on first
- * login. Email is not stored or used to merge accounts: an unverified email match across
- * providers would allow account takeover.
+ * The app user for an OAuth account (GitHub now, Google later) or an email address proven by a
+ * one-time code (provider "email", #61). Creates the user on first login. An OAuth provider's
+ * email is not stored or used to merge accounts: an unverified email match across providers
+ * would allow account takeover. So an email-code login and a GitHub login with the same
+ * address are two accounts.
  */
 export async function resolveOAuthUser(
   db: Db,
@@ -61,8 +63,8 @@ export async function resolveWalletUser(db: Db, address: string): Promise<{ id: 
 }
 
 /**
- * Whether the user can still sign in without their wallet: today that means an OAuth identity.
- * Email one-time codes (#61) must be added here, or users with only email + wallet can't unlink.
+ * Whether the user can still sign in without their wallet: an OAuth identity or an email
+ * address for one-time codes (#61, also a user_identities row).
  */
 export async function hasNonWalletSignIn(db: Db, userId: string): Promise<boolean> {
   return !!(await db.first("SELECT 1 FROM user_identities WHERE user_id = ? LIMIT 1", userId));

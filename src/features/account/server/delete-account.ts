@@ -98,6 +98,11 @@ export async function deleteAccount(
     // Still used by a song that stays, NFT metadata, or the unpin failed: keep the row
     // without the user. Failed unpins are retried by the placeholder's sweep (uploads.ts).
     { sql: "UPDATE uploads SET user_id = ? WHERE user_id = ? AND status = 'complete'", params: [D, userId] },
+    // A pending sign-in code for their email login holds the address: it goes too.
+    {
+      sql: "DELETE FROM email_login_codes WHERE email IN (SELECT provider_account_id FROM user_identities WHERE user_id = ? AND provider = 'email')",
+      params: [userId],
+    },
     // Cascades: identities, sessions, pending uploads.
     { sql: "DELETE FROM users WHERE id = ?", params: [userId] },
   ]);
