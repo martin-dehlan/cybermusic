@@ -40,13 +40,13 @@ Read `docs/architecture.md` (layout, identity) and `docs/conventions.md` (rules 
   - D1 migrations: `npx wrangler d1 migrations apply cybermusic-preview --remote` (local: automatic, `docs/migrations.md`)
   - Shared-account usage vs Free limits (read-only): `node scripts/cf-usage.mjs`
 - Synced checks (from the skills repo, `scripts/`; do not edit, re-sync instead):
-  `python3 scripts/check_env.py` (no secret in a `NEXT_PUBLIC_` value or a script's output file),
+  `python3 scripts/check_env.py --tree` (no secret in a `NEXT_PUBLIC_` value or a script's output file),
   `bash scripts/check_secrets.sh`, `node scripts/check_web_layers.mjs origin/main`,
   `node scripts/check_web_ui_rules.mjs origin/main` (skips `.ui-rules-ignore`),
   `node scripts/check_web_release.mjs` (env names, prebuild guard),
   `node scripts/check_test_card.mjs <card.md>` (test card: every row agent with a passing spec, or owner with a reason),
   `python3 scripts/check_copy.py <built page.html>` (before a prod deploy of changed public English copy: no AI tells),
-  `python3 scripts/check_prices.py <built page.html>` (same time, every language: prices, plans, trials = `store/facts.json`; the app sells nothing yet: skip it until `store/facts.json` exists, with values read in the dashboard, never from copy)
+  `python3 scripts/check_prices.py <built page.html>` (same time, every language: prices, plans, trials = `store/facts.json`; the app sells nothing: `store/facts.json` has `"plans": []` and a `no_plans_reason`; once it sells, every value comes from the dashboard or store console, never from copy)
 - Cloudflare resources: only ones cybermusic created (list on #1). Never touch chainship's Worker, zone or routes.
 - Wallet UI only through `src/features/web3/lazy.tsx` (client-only islands): wagmi/RainbowKit must stay out of the server bundle
 
