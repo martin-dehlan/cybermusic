@@ -1,0 +1,7 @@
+{
+  "about": "Prices, plan names and trial lengths the landing pages may quote. Cybermusic sells nothing, so plans is empty and no_plans_reason says why. When it starts selling, read every value in the purchase dashboard or the store console, never from memory or old copy, replace no_plans_reason with the plans and update confirmed. Checked by scripts/check_prices.py (git-workflow, references/price-check.md).",
+  "confirmed": "2026-12-06 no purchase dashboard or store console exists for cybermusic: web app without a store listing, no payment provider in package.json or .env.example, and the CyberMusic.sol mint is not payable (no price or fee)",
+  "plans": [],
+  "no_plans_reason": "Free web app: no subscription, no paid plan and no in-app purchase; minting an NFT costs only the network's gas, which the app never quotes",
+  "other_amounts": {}
+}

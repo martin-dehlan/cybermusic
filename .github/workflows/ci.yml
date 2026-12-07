@@ -30,9 +30,16 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
 
-      # No secret in a NEXT_PUBLIC_ value (skills: git-workflow, Env files)
+      # No secret in a NEXT_PUBLIC_ value or a script's output file (skills: git-workflow, Env
+      # files). Like the pre-commit hook, the tree form also reads files outside an app folder
+      # (root scripts). An older synced check_env.py cannot run this form; the step then says to sync.
       - name: Env guard
-        run: python3 scripts/check_env.py
+        run: |
+          rc=0; out=$(python3 scripts/check_env.py --tree --process-env 2>&1) || rc=$?
+          printf '%s\n' "$out"
+          case "$out" in *"unknown option --tree"*|*"--tree goes alone"*)
+            echo "::error::the synced env guard is older than this step: run the skills repo's sync.sh on this app" ;; esac
+          exit "$rc"
 
       # Layers and the server/client boundary on the changed files (skills: next-feature-stack)
       - name: Web layers
