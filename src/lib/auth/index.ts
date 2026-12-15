@@ -133,6 +133,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth(() => ({
   },
   pages: {
     signIn: "/login",
+    // Failed callbacks too, instead of Auth.js's bare error page; the login page explains.
+    error: "/login",
   },
   session: {
     strategy: "jwt",
