@@ -1,8 +1,14 @@
 #!/usr/bin/env node
-// Smoke check for #96: starting a GitHub sign-in must redirect to GitHub with a real client_id.
+// Smoke check for #96 and #10: starting a GitHub or Google sign-in must redirect to the provider
+// with a real client_id, and Google must be given this deployment's callback as redirect_uri.
 //   node scripts/smoke-oauth.mjs https://cybermusic-preview.cyb4rmusicclub.workers.dev
 // Prints the client_id only as "set" / the bad value ("undefined", empty); never the id itself.
 // Exit 0 ok, 1 broken, 2 usage or the deployment could not be reached.
+
+const PROVIDERS = [
+  { id: "github", name: "GitHub", host: "github.com" },
+  { id: "google", name: "Google", host: "accounts.google.com", checkRedirectUri: true },
+];
 
 const base = process.argv[2];
 if (!base || !/^https?:\/\//.test(base)) {
@@ -10,18 +16,18 @@ if (!base || !/^https?:\/\//.test(base)) {
   process.exit(2);
 }
 const url = (p) => new URL(p, base).toString();
-async function main() {
-  const providers = await (await fetch(url("/api/auth/providers"))).json();
-  if (!providers?.github) {
-    console.error("GitHub sign-in is not configured on this deployment (no 'github' in /api/auth/providers).");
-    process.exit(1);
+
+/** What is wrong with one provider's sign-in redirect, or null when it is fine. */
+async function findProblem({ id, name, host, checkRedirectUri }, configured) {
+  if (!configured?.[id]) {
+    return `${name} sign-in is not configured on this deployment (no '${id}' in /api/auth/providers).`;
   }
 
   const csrfRes = await fetch(url("/api/auth/csrf"));
   const { csrfToken } = await csrfRes.json();
   const cookie = csrfRes.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 
-  const res = await fetch(url("/api/auth/signin/github"), {
+  const res = await fetch(url(`/api/auth/signin/${id}`), {
     method: "POST",
     redirect: "manual",
     headers: { "content-type": "application/x-www-form-urlencoded", cookie },
@@ -32,15 +38,33 @@ async function main() {
   try {
     target = new URL(location);
   } catch {
-    console.error(`Expected a redirect to GitHub, got ${res.status} ${location ? "to a non-URL" : "without Location"}.`);
-    process.exit(1);
+    return `Expected a redirect to ${name}, got ${res.status} ${location ? "to a non-URL" : "without Location"}.`;
   }
   const clientId = target.searchParams.get("client_id");
-  if (target.hostname !== "github.com" || !clientId || clientId === "undefined") {
-    console.error(`Broken GitHub redirect: host ${target.hostname}, client_id ${clientId === null ? "missing" : JSON.stringify(clientId === "undefined" ? clientId : clientId ? "set" : "")}.`);
-    process.exit(1);
+  if (target.hostname !== host || !clientId || clientId === "undefined") {
+    const shown = clientId === null ? "missing" : JSON.stringify(clientId === "undefined" ? clientId : clientId ? "set" : "");
+    return `Broken ${name} redirect: host ${target.hostname}, client_id ${shown}.`;
   }
-  console.log("ok: GitHub sign-in redirects to github.com with client_id set");
+  const redirectUri = target.searchParams.get("redirect_uri");
+  if (checkRedirectUri && redirectUri !== url(`/api/auth/callback/${id}`)) {
+    return `Broken ${name} redirect: redirect_uri is ${redirectUri ?? "missing"}.`;
+  }
+  return null;
+}
+
+async function main() {
+  const configured = await (await fetch(url("/api/auth/providers"))).json();
+  let broken = false;
+  for (const provider of PROVIDERS) {
+    const problem = await findProblem(provider, configured);
+    if (problem) {
+      console.error(problem);
+      broken = true;
+    } else {
+      console.log(`ok: ${provider.name} sign-in redirects to ${provider.host} with client_id set`);
+    }
+  }
+  if (broken) process.exit(1);
 }
 
 await main().catch((err) => {

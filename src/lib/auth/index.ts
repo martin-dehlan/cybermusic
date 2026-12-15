@@ -1,7 +1,7 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { getDb, type Db } from "@/lib/db";
-import { githubProvider } from "./providers";
+import { githubProvider, googleProvider } from "./providers";
 import { siweProofSchema } from "./schemas";
 import { expectedSiweSite, verifySiweProof } from "./siwe";
 import { rateLimit } from "@/lib/rate-limit";
@@ -25,6 +25,7 @@ async function shownFields(db: Db, userId: string): Promise<{ address?: string; 
 // the environment the Worker has then, not from whatever process.env held at module load.
 export const { handlers, signIn, signOut, auth } = NextAuth(() => ({
   providers: [
+    ...googleProvider(),
     ...githubProvider(),
     Credentials({
       id: "siwe",

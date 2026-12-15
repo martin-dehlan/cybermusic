@@ -10,7 +10,7 @@ Cybermusic v2: a free DAW-style tool for making songs together, with publishing 
 | App | Next.js 16 (App Router), React 19, TypeScript, Tailwind 4 |
 | Hosting | Cloudflare Workers Free on `*.workers.dev` via the OpenNext adapter (`@opennextjs/cloudflare`, #2). Preview Worker `cybermusic-preview` |
 | Data | Cloudflare D1 in production, SQLite (better-sqlite3) locally and in tests |
-| Auth | Auth.js v5 (`next-auth` pinned exactly), JWT sessions backed by a D1 session registry. Today: wallet (SIWE) and GitHub. Planned: Google (#10), email one-time code (#61) |
+| Auth | Auth.js v5 (`next-auth` pinned exactly), JWT sessions backed by a D1 session registry. Wallet (SIWE), Google, GitHub and email one-time code |
 | Audio files | IPFS via Pinata Free, uploaded straight from the browser with signed URLs (`docs/storage.md`) |
 | Web3 | ERC-1155 contract on Base Sepolia (`contracts/`, Hardhat), minting only |
 
@@ -80,6 +80,12 @@ again from the own profile. Unlinking is refused while the wallet is the account
 to sign in (`hasNonWalletSignIn`: an OAuth or email identity). After unlinking, signing
 in with that wallet creates a new, separate account; accounts are never merged. Unlinking also
 ends the account's sessions that the wallet signed in (`auth_sessions.method = 'siwe'`).
+
+Google sign-in (#10) asks for `openid profile` only: the account key is Google's `sub`, the name
+becomes the first display name, and the address is neither requested nor stored. Google and GitHub
+each show on the login page only when both of their values are set. The Google OAuth app stays in
+Testing until there is a domain (#126), so only the test users listed in Google Auth Platform →
+Audience can sign in; Google blocks everyone else on its own page.
 
 Email sign-in (#61) is a 6-digit one-time code, not Auth.js's email provider (that one needs a
 database adapter). `POST /api/auth/email/code` stores an HMAC of the code (keyed with the
