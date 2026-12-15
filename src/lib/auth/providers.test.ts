@@ -27,6 +27,9 @@ describe("googleProvider (#10)", () => {
   it("is on with both, using the given client id", () => {
     const [p] = googleProvider({ AUTH_GOOGLE_ID: " id-123 ", AUTH_GOOGLE_SECRET: "secret" });
     expect(p.id).toBe("google");
-    expect((p as { options?: { clientId?: string } }).options?.clientId).toBe("id-123");
+    const { options } = p as { options?: { clientId?: string; authorization?: unknown } };
+    expect(options?.clientId).toBe("id-123");
+    // No email scope: docs/architecture.md promises the address is not requested.
+    expect(options?.authorization).toEqual({ params: { scope: "openid profile", prompt: "select_account" } });
   });
 });

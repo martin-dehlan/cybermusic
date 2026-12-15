@@ -20,6 +20,17 @@ describe("resolveOAuthUser", () => {
     });
   });
 
+  it("holds the provider's name to the profile form's rules", async () => {
+    const nameFor = async (sub: string, name: string) => {
+      const id = await resolveOAuthUser(db, "google", sub, name);
+      return (await db.first<{ name: string | null }>("SELECT name FROM users WHERE id = ?", id))!.name;
+    };
+    expect(await nameFor("1", "  Ada\u202e Love\u200blace\n ")).toBe("Ada Lovelace");
+    expect(await nameFor("2", "a".repeat(60))).toBe("a".repeat(40));
+    expect(await nameFor("3", "a".repeat(39) + "\u{1f3b5}")).toBe("a".repeat(39));
+    expect(await nameFor("4", " \u200b ")).toBeNull();
+  });
+
   it("gives the user a real row, so writes with foreign keys work", async () => {
     const id = await resolveOAuthUser(db, "github", "777", null);
     await expect(

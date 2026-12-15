@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
 import type { Db } from "@/lib/db";
+import { cleanName } from "@/lib/schemas";
 import { isUniqueViolation } from "./siwe";
 
 /**
@@ -28,7 +29,7 @@ export async function resolveOAuthUser(
   const id = uuidv4();
   try {
     await db.batch([
-      { sql: "INSERT INTO users (id, name, auth_provider) VALUES (?, ?, ?)", params: [id, name ?? null, provider] },
+      { sql: "INSERT INTO users (id, name, auth_provider) VALUES (?, ?, ?)", params: [id, cleanName(name), provider] },
       {
         sql: "INSERT INTO user_identities (provider, provider_account_id, user_id) VALUES (?, ?, ?)",
         params: [provider, providerAccountId, id],
