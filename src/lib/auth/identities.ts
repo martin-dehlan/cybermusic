@@ -3,7 +3,7 @@ import type { Db } from "@/lib/db";
 import { isUniqueViolation } from "./siwe";
 
 /**
- * The app user for an OAuth account (GitHub now, Google later) or an email address proven by a
+ * The app user for an OAuth account (GitHub, Google) or an email address proven by a
  * one-time code (provider "email", #61). Creates the user on first login. An OAuth provider's
  * email is not stored or used to merge accounts: an unverified email match across providers
  * would allow account takeover. So an email-code login and a GitHub login with the same

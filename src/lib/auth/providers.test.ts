@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { githubProvider } from "./providers";
+import { githubProvider, googleProvider } from "./providers";
 
 describe("githubProvider (#96)", () => {
   it("is off unless both values are set", () => {
@@ -12,6 +12,21 @@ describe("githubProvider (#96)", () => {
   it("is on with both, using the given client id", () => {
     const [p] = githubProvider({ GITHUB_CLIENT_ID: " id-123 ", GITHUB_CLIENT_SECRET: "secret" });
     expect(p.id).toBe("github");
+    expect((p as { options?: { clientId?: string } }).options?.clientId).toBe("id-123");
+  });
+});
+
+describe("googleProvider (#10)", () => {
+  it("is off unless both values are set", () => {
+    expect(googleProvider({})).toEqual([]);
+    expect(googleProvider({ AUTH_GOOGLE_ID: "id" })).toEqual([]);
+    expect(googleProvider({ AUTH_GOOGLE_SECRET: "secret" })).toEqual([]);
+    expect(googleProvider({ AUTH_GOOGLE_ID: "  ", AUTH_GOOGLE_SECRET: "secret" })).toEqual([]);
+  });
+
+  it("is on with both, using the given client id", () => {
+    const [p] = googleProvider({ AUTH_GOOGLE_ID: " id-123 ", AUTH_GOOGLE_SECRET: "secret" });
+    expect(p.id).toBe("google");
     expect((p as { options?: { clientId?: string } }).options?.clientId).toBe("id-123");
   });
 });
