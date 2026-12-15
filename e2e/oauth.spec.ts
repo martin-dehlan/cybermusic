@@ -29,12 +29,16 @@ test("Google sign-in redirects to Google with the configured client id", async (
   expect(target.searchParams.get("code_challenge_method")).toBe("S256");
 });
 
-test("a cancelled Google sign-in lands on the login page with a message", async ({ page }) => {
-  // What Google sends back when someone cancels; Auth.js turns it into /login?error=...
-  await page.goto("/api/auth/callback/google?error=access_denied");
-  await expect(page).toHaveURL(/\/login\?error=/);
-  await expect(page.getByText("Sign-in was not completed. Try again or sign in another way.")).toBeVisible();
-});
+for (const [what, query, code] of [
+  ["cancelled", "error=access_denied&iss=https%3A%2F%2Faccounts.google.com", "OAuthCallbackError"],
+  ["broken (no issuer)", "error=access_denied", "Configuration"],
+]) {
+  test(`a ${what} Google sign-in lands on the login page with a message`, async ({ page }) => {
+    await page.goto(`/api/auth/callback/google?${query}`);
+    await expect(page).toHaveURL(new RegExp(`/login\\?error=${code}$`));
+    await expect(page.getByText("Sign-in was not completed. Try again or sign in another way.")).toBeVisible();
+  });
+}
 
 test("login page with only Google configured: Google, no GitHub", async ({ page }) => {
   await page.route("**/api/auth/providers", (route) =>
