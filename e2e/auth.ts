@@ -12,7 +12,8 @@ export const E2E_AUTH_SECRET = "e2e-only-auth-secret-not-used-outside-playwright
  * redirect can be checked (#96). Never reaches GitHub in a test. */
 export const E2E_GITHUB_CLIENT_ID = "e2e-github-client-id";
 export const E2E_GITHUB_CLIENT_SECRET = "e2e-github-client-secret";
-/** Dummy Google OAuth client for the same checks (#10). Pinned, so the e2e server never uses the real one in .env. */
+/** Dummy Google OAuth client for the same checks (#10). Pinned, so the e2e server never uses the real one in .env.
+ * The redirect check needs internet access: Auth.js reads Google's discovery document first. */
 export const E2E_GOOGLE_CLIENT_ID = "e2e-google-client-id";
 export const E2E_GOOGLE_CLIENT_SECRET = "e2e-google-client-secret";
 
