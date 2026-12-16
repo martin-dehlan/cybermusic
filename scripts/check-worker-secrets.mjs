@@ -7,7 +7,13 @@
 import { spawnSync } from "node:child_process";
 
 // What the Worker reads from secrets (plain values live in `vars` of wrangler.jsonc).
-const REQUIRED = ["NEXTAUTH_SECRET", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"];
+const REQUIRED = [
+  "NEXTAUTH_SECRET",
+  "GITHUB_CLIENT_ID",
+  "GITHUB_CLIENT_SECRET",
+  "AUTH_GOOGLE_ID",
+  "AUTH_GOOGLE_SECRET",
+];
 
 const worker = process.argv[2];
 if (!worker || process.argv.length > 3 || !/^[a-z0-9-]+$/.test(worker)) {
