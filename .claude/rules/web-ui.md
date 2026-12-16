@@ -8,7 +8,7 @@ paths:
 # UI rules (loaded when you touch a page, component or the token file)
 
 What must hold on every UI edit; the `lean-web-ui` skill has the reasons, motion table, states, copy and a11y. The edit hook runs `scripts/check_web_ui_rules.mjs` on the file and hands its findings back.
-A new screen, page or tool, or a theme change, follows the app's `DESIGN.md`; without one, load `ui-direction` first (the owner picks the direction).
+A new screen, page or tool, or a theme change, follows the app's `DESIGN.md`; without one, or with one that says "Recorded from code, not picked", load `ui-direction` first (the owner picks the direction).
 
 - Colors, radii, font sizes from the tokens in `app/globals.css` (`bg-card`, `text-muted-foreground`, `text-success`): no palette, black/white or arbitrary-value classes, no inline `style` colors, no `dark:` in feature components. A missing size or status color becomes a token in `@theme`.
 - Components come from `components/ui/` (shadcn, Base UI). Add with `npx shadcn@latest add <name>`; never copy from the web, never a second primitive library.
