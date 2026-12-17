@@ -43,6 +43,7 @@ Read `docs/architecture.md` (layout, identity) and `docs/conventions.md` (rules 
   `python3 scripts/check_env.py --tree` (no secret in a `NEXT_PUBLIC_` value or a script's output file),
   `bash scripts/check_secrets.sh`, `node scripts/check_web_layers.mjs origin/main`,
   `node scripts/check_web_ui_rules.mjs origin/main` (skips `.ui-rules-ignore`),
+  `bash scripts/check_design_md.sh origin/main` (a new page or token change has a `DESIGN.md`),
   `node scripts/check_web_release.mjs` (env names, prebuild guard),
   `node scripts/check_test_card.mjs <card.md>` (test card: every row agent with a passing spec, or owner with a reason),
   `python3 scripts/check_copy.py <built page.html>` (before a prod deploy of changed public English copy: no AI tells),
