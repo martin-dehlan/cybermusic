@@ -58,7 +58,7 @@ export function WalletButton(props: React.ComponentProps<typeof ConnectButton>) 
 }
 
 export function WalletSignIn() {
-  return <WalletSlot kind="sign-in" props={EMPTY} className="min-h-10" />;
+  return <WalletSlot kind="sign-in" props={EMPTY} className="min-h-10.5" />;
 }
 
 /** Own-profile wallet settings: link or unlink a wallet. */

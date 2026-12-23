@@ -1,13 +1,7 @@
 import { z } from "zod";
-import { instrumentSchema } from "@/lib/schemas";
+import { NAME_MAX, instrumentSchema, noControlChars } from "@/lib/schemas";
 
-// No control, direction or zero-width characters in a name shown across the app (a name of only
-// U+200B would look empty; bidi overrides can reorder what readers see). Escapes only, so the
-// source holds no invisible characters.
-const FORBIDDEN = /[\u0000-\u001f\u007f-\u009f؜​-‏‪-‮⁠-⁩﻿]/;
-const noControlChars = (s: string) => !FORBIDDEN.test(s);
-
-export const NAME_MAX = 40;
+export { NAME_MAX };
 export const BIO_MAX = 280;
 
 /** PATCH /api/users/me: every field optional; "" clears name or bio, null clears the avatar. */

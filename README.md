@@ -20,7 +20,7 @@ You don't need a wallet to collaborate. Only minting needs one.
 | Layer | Tech |
 |---|---|
 | Frontend | React, Next.js 16, TypeScript, Tailwind CSS |
-| Auth | Auth.js (SIWE wallet + GitHub OAuth) |
+| Auth | Auth.js (SIWE wallet, Google and GitHub OAuth, email one-time code) |
 | Wallet | wagmi, viem, RainbowKit, WalletConnect |
 | Database | SQLite (local) / Cloudflare D1 (production) |
 | Storage | IPFS via Pinata |
