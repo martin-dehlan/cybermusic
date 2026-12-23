@@ -8,7 +8,7 @@ import { WalletSignIn } from "@/features/web3/lazy";
 import { EmailCodeSignIn } from "@/features/auth/components/EmailCodeSignIn";
 
 const OAUTH_BUTTON =
-  "w-full py-2.5 border border-zinc-800 rounded-lg text-sm font-medium hover:bg-zinc-900 transition flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400";
+  "w-full py-2.5 border border-zinc-800 rounded-lg text-sm font-medium hover:bg-zinc-500/10 transition flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400";
 
 const noSubscribe = () => () => {};
 
@@ -79,7 +79,7 @@ export default function LoginPage() {
             Start a song or claim an open track in someone else&apos;s.
           </p>
           {notice && (
-            <p role="status" className="mt-3 text-sm text-zinc-300">
+            <p role="status" className="mt-3 text-sm">
               {notice}
             </p>
           )}

@@ -30,7 +30,7 @@ export function WalletSignInInner() {
           type="button"
           onClick={() => signInWithWallet()}
           disabled={pending || !canSign}
-          className="w-full py-2.5 bg-white text-black rounded-lg text-sm font-medium hover:bg-zinc-200 transition disabled:opacity-50"
+          className="w-full py-2.5 bg-foreground text-background rounded-lg text-sm font-medium hover:opacity-90 transition disabled:opacity-50"
         >
           {pending ? "Check your wallet…" : "Sign in with wallet"}
         </button>
