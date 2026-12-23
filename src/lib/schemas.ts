@@ -17,7 +17,7 @@ export const ipfsUrl = z
 // No control, direction or zero-width characters in a name shown across the app (a name of only
 // U+200B would look empty; bidi overrides can reorder what readers see). Escapes only, so the
 // source holds no invisible characters.
-const FORBIDDEN = /[\u0000-\u001f\u007f-\u009f؜​-‏‪-‮⁠-⁩﻿]/;
+const FORBIDDEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;
 export const noControlChars = (s: string) => !FORBIDDEN.test(s);
 
 export const NAME_MAX = 40;
