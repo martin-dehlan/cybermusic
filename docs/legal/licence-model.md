@@ -3,8 +3,19 @@
 > **Draft for the owner's legal check.** Written by the project, not by a lawyer. Nothing here is
 > legal advice. The user-facing wording lives in `src/lib/licence.ts`. The upload UI (M6.2),
 > NFT metadata (M5) and the ToS (M6.6) import it from there, so a change happens in one place.
-> Bump `LICENCE_VERSION` when the wording changes, because tracks record which version they were
-> uploaded under.
+> Bump `LICENCE_VERSION` when the wording changes: each rights confirmation will record it (M6.2).
+
+## Status today (2026-12-23)
+
+This page describes the model as it will be once these parts are built. Until then:
+
+- **No consent is collected yet.** The upload shows neither the summary nor the rights
+  confirmation, and nothing is stored (M6.2, #41). Tracks uploaded before that carry no recorded
+  licence (open question 7).
+- **Minted metadata has no licence, attribution or contributors yet** (M5.2, #36).
+- **Forks copy the cover and empty instrument slots, no audio.** Remix lineage is M4.4 (#31).
+
+Deletion, the lock on songs being minted, and account deletion work as described below.
 
 ## In one paragraph
 
@@ -20,16 +31,25 @@ minted song carries the same licence in its metadata. Owning the NFT does not tr
   Cybermusic's rights come from the same CC BY 4.0 licence as everyone else's. No separate,
   wider licence is taken.
 - **Deleting a track** makes Cybermusic **stop distributing** it: the track leaves the song, and
-  its file is unpinned (M3.4). Cybermusic keeps the CC BY rights, like anyone else, but chooses
-  not to use them after a deletion. You are told before you upload (`UPLOAD_LICENCE_SUMMARY`,
-  `RIGHTS_CONFIRMATION`) that some copies can't be recalled:
+  its file is unpinned (M3.4) unless something else on Cybermusic still uses it. Cybermusic keeps
+  the CC BY rights, like anyone else, but chooses not to use them after a deletion.
+- **Who can delete:** the person who opened the track's slot. A musician who claimed the slot and
+  uploaded to it can replace their take, but can't delete it (open question 8).
+- **When deletion is refused:** once a song's NFT metadata exists, even if nobody mints it in the
+  end, the song is locked. It and its tracks can't be deleted or replaced, and the files stay
+  pinned, because a token may point at them (`mayBeMinted()`).
+- **Deleting your account** (#12) deletes the songs only you worked on. Songs others contributed
+  to, songs that are locked, and your tracks on other people's songs stay, credited to "a former
+  contributor".
+- **What can't be recalled:** the upload text (`UPLOAD_LICENCE_SUMMARY`, `RIGHTS_CONFIRMATION`)
+  says before you upload that some copies can remain:
   - **IPFS:** copies that other IPFS nodes or gateways already hold can persist outside our
     control (M3.4 says so in the UI).
-  - **Forks:** a fork that reuses the same file keeps it pinned and playable. Under CC BY, the
-    forker is allowed to do that.
+  - **Forks:** if a fork reuses the same file, the file stays pinned and playable. Under CC BY,
+    the forker is allowed to do that.
   - **Minted songs:** the token's metadata permanently lists the song's title, the contributors'
-    names and links to the audio. The token can't be changed. Today, deleting a minted song's
-    track would still unpin its stem; #79 fixes that, so a token's audio stays reachable.
+    names and links to the audio. The token can't be changed, and the lock above keeps its audio
+    reachable.
 
 ## 2. Contributions to songs: CC BY 4.0
 
@@ -43,11 +63,12 @@ minted song carries the same licence in its metadata. Owning the NFT does not tr
 - **It can't be withdrawn.** The licence stays with the work. Anyone who holds a copy, now or
   later (for example one still on IPFS), may keep using it under CC BY 4.0. The upload
   confirmation (M6.2) states this plainly.
-- **Attribution:** the format is built by `attributionLine()`: `“<Song>” by <Name> (<Instrument>), … via Cybermusic, licensed under CC BY 4.0`.
+- **Attribution:** the format is built by `attributionLine()`: `“<Song>” by <Name> (<Instrument>), … via Cybermusic, licensed under CC BY 4.0 (<licence URL>)`.
   Credits are grouped per contributor (account), not per display name. CC BY 4.0 §3(a)(3) lets a
   contributor ask for their name to be removed "to the extent reasonably practicable". Their
-  credit then reads "a former contributor" (`ANONYMOUS_CONTRIBUTOR`); how to ask is an open
-  question below.
+  credit then reads "a former contributor" (`ANONYMOUS_CONTRIBUTOR`), as after an account
+  deletion; how to ask is open question 2. An active account that never set a display name is
+  credited as "an unnamed contributor" (`UNNAMED_CONTRIBUTOR`).
 - Only CC BY 4.0 is offered. NC/ND variants would block remixing and minting, which is the core
   of the product.
 
@@ -78,10 +99,8 @@ a timestamp and `LICENCE_VERSION`. Reports and takedowns: M6.3, M6.4, M6.5.
 1. **Collecting societies:** members of one (e.g. GEMA) may have assigned the rights needed for
    CC BY to that society. Should the rights confirmation also cover this ("I am not bound by a
    collecting-society agreement that conflicts with CC BY"), or should it be left to the ToS?
-2. **Account deletion and name removal** (M1.5, #12): when an account is deleted, do its tracks
-   stay in shared songs with an anonymised credit, or are they deleted? Today the storage code
-   (`releaseUserUploads`) assumes they are deleted. And how does someone ask for their name to be
-   removed without deleting the account?
+2. **Name removal without deleting the account:** how does someone ask for it? (What happens on
+   account deletion is decided and live, see section 1.)
 3. **Cover images:** who holds the rights to a song's cover image? The default covers come from
    Pinata URLs in `src/app/api/songs/route.ts`, and a top-level `license` in the metadata would
    read as covering the image too.
@@ -89,3 +108,7 @@ a timestamp and `LICENCE_VERSION`. Reports and takedowns: M6.3, M6.4, M6.5.
    "adapted material" under CC BY, and does it need its own "changes were made" note?
 5. **Minimum age** for uploading and accepting a licence (ToS, M6.6).
 6. **Legal review** of this page and the strings in `src/lib/licence.ts` before production.
+7. **Tracks uploaded before the rights confirmation exists** (#41): ask their uploaders to confirm
+   afterwards, or remove those tracks?
+8. **Deletion by the uploader:** should a musician be able to delete a take they uploaded to
+   someone else's slot, as long as the song isn't locked?

@@ -5,7 +5,9 @@ import {
   licenceMetadata,
   CONTRIBUTION_LICENCE,
   ANONYMOUS_CONTRIBUTOR,
+  UNNAMED_CONTRIBUTOR,
 } from "./licence";
+import { DELETED_USER_ID } from "./deleted-user";
 
 describe("attributionLine", () => {
   it("credits each account once with its instruments, and names the licence", () => {
@@ -27,20 +29,29 @@ describe("attributionLine", () => {
     expect(line).toContain("by Alex (Bass), Alex (Drums) via");
   });
 
-  it("keeps anonymised contributors as a count of accounts, never by name", () => {
-    expect(
-      attributionLine("S", [
-        { id: "u1", name: "Ada", instrument: "Bass" },
-        { id: "u2", name: null, instrument: "Drums" },
-      ])
-    ).toContain(`Ada (Bass), ${ANONYMOUS_CONTRIBUTOR} via`);
+  it("credits deleted accounts without a name or a count, since they share one id", () => {
+    const former = (instrument: string) => ({ id: DELETED_USER_ID, name: null, instrument });
+    expect(attributionLine("S", [{ id: "u1", name: "Ada", instrument: "Bass" }, former("Drums")])).toContain(
+      `Ada (Bass), ${ANONYMOUS_CONTRIBUTOR} via`
+    );
+    expect(attributionLine("S", [former("Bass"), former("Drums")])).toContain("by one or more former contributors via");
+  });
+
+  it("never prints a name its owner asked to remove", () => {
+    const line = attributionLine("S", [{ id: "u1", name: "Ada", nameRemoved: true, instrument: "Bass" }]);
+    expect(line).toContain(`by ${ANONYMOUS_CONTRIBUTOR} via`);
+    expect(line).not.toContain("Ada");
+  });
+
+  it("does not call an active account without a display name a former contributor", () => {
+    expect(attributionLine("S", [{ id: "u2", name: null, instrument: "Bass" }])).toContain(`by ${UNNAMED_CONTRIBUTOR} via`);
     expect(
       attributionLine("S", [
         { id: "u2", name: null, instrument: "Bass" },
         { id: "u3", name: " ", instrument: "Drums" },
         { id: "u3", name: null, instrument: "Piano" },
       ])
-    ).toContain("by 2 former contributors via");
+    ).toContain("by 2 unnamed contributors via");
   });
 
   it("trims the title, falls back to Untitled, and uses typographic quotes", () => {
@@ -53,7 +64,9 @@ describe("licenceMetadata", () => {
   it("carries the licence id, url, version, attribution and contributors", () => {
     const meta = licenceMetadata("S", [
       { id: "u1", name: "Ada", instrument: "Bass" },
-      { id: "u2", name: null, instrument: "Piano" },
+      { id: DELETED_USER_ID, name: null, instrument: "Piano" },
+      { id: "u3", name: null, instrument: "Drums" },
+      { id: "u4", name: "Ben", nameRemoved: true, instrument: "Vocals" },
     ]);
     expect(meta.license).toBe("CC-BY-4.0");
     expect(meta.license_url).toBe("https://creativecommons.org/licenses/by/4.0/");
@@ -62,6 +75,8 @@ describe("licenceMetadata", () => {
     expect(meta.contributors).toEqual([
       { name: "Ada", instrument: "Bass" },
       { name: ANONYMOUS_CONTRIBUTOR, instrument: "Piano" },
+      { name: UNNAMED_CONTRIBUTOR, instrument: "Drums" },
+      { name: ANONYMOUS_CONTRIBUTOR, instrument: "Vocals" },
     ]);
   });
 
