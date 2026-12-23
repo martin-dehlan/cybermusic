@@ -13,6 +13,7 @@ This page describes the model as it will be once these parts are built. Until th
   confirmation, and nothing is stored (M6.2, #41). Tracks uploaded before that carry no recorded
   licence (open question 7).
 - **Minted metadata has no licence, attribution or contributors yet** (M5.2, #36).
+- **The mint note isn't shown yet and there is no ToS page** (M5.3, #37; M6.6, #45).
 - **Forks copy the cover and empty instrument slots, no audio.** Remix lineage is M4.4 (#31).
 
 Deletion, the lock on songs being minted, and account deletion work as described below.
@@ -33,14 +34,17 @@ minted song carries the same licence in its metadata. Owning the NFT does not tr
 - **Deleting a track** makes Cybermusic **stop distributing** it: the track leaves the song, and
   its file is unpinned (M3.4) unless something else on Cybermusic still uses it. Cybermusic keeps
   the CC BY rights, like anyone else, but chooses not to use them after a deletion.
-- **Who can delete:** the person who opened the track's slot. A musician who claimed the slot and
-  uploaded to it can replace their take, but can't delete it (open question 8).
+- **Who can delete:** the person who opened the track's slot, or the song's creator by deleting the
+  whole song, which removes everyone's tracks. If the person who opened the slot has deleted their
+  account, that track can't be deleted on its own. A musician who claimed a slot and uploaded to it
+  can't delete their take (open question 8). They can replace it through the API, but the app has
+  no control for that yet.
 - **When deletion is refused:** once a song's NFT metadata exists, even if nobody mints it in the
   end, the song is locked. It and its tracks can't be deleted or replaced, and the files stay
   pinned, because a token may point at them (`mayBeMinted()`).
 - **Deleting your account** (#12) deletes the songs only you worked on. Songs others contributed
-  to, songs that are locked, and your tracks on other people's songs stay, credited to "a former
-  contributor".
+  to, songs that are locked, and your tracks on other people's songs stay, without your name.
+  The attribution will then read "a former contributor".
 - **What can't be recalled:** the upload text (`UPLOAD_LICENCE_SUMMARY`, `RIGHTS_CONFIRMATION`)
   says before you upload that some copies can remain:
   - **IPFS:** copies that other IPFS nodes or gateways already hold can persist outside our
@@ -66,7 +70,8 @@ minted song carries the same licence in its metadata. Owning the NFT does not tr
 - **Attribution:** the format is built by `attributionLine()`: `“<Song>” by <Name> (<Instrument>), … via Cybermusic, licensed under CC BY 4.0 (<licence URL>)`.
   Credits are grouped per contributor (account), not per display name. CC BY 4.0 §3(a)(3) lets a
   contributor ask for their name to be removed "to the extent reasonably practicable". Their
-  credit then reads "a former contributor" (`ANONYMOUS_CONTRIBUTOR`), as after an account
+  credit then reads "a former contributor" (`ANONYMOUS_CONTRIBUTOR`), or "one or more former
+  contributors" when several tracks have no name left, as after an account
   deletion; how to ask is open question 2. An active account that never set a display name is
   credited as "an unnamed contributor" (`UNNAMED_CONTRIBUTOR`).
 - Only CC BY 4.0 is offered. NC/ND variants would block remixing and minting, which is the core
