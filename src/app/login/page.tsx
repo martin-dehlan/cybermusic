@@ -86,7 +86,7 @@ export default function LoginPage() {
         </div>
 
         {/* Wallet — primary method */}
-        <div className="p-4 rounded-xl bg-zinc-900/50 border border-zinc-800/60">
+        <div>
           <p className="text-xs text-zinc-500 mb-3 text-center">
             Connect your wallet, then sign a message to continue.
           </p>
