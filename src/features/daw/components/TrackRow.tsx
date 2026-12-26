@@ -175,7 +175,10 @@ export function TrackRow({
                 type="file"
                 accept="audio/*"
                 onChange={() => {
-                  const f = fileRef.current?.files?.[0];
+                  const input = fileRef.current;
+                  const f = input?.files?.[0];
+                  // Emptied, so picking the same file again after a cancel is a change too.
+                  if (input) input.value = "";
                   if (f) onUpload(f);
                 }}
                 className="hidden"

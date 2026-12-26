@@ -11,6 +11,7 @@ import { ownsUpload } from "@/features/storage/server/quota";
 import { getPinataOrNull } from "@/features/storage/server/pinata";
 import { cidsOf, markAttached, releaseCids } from "@/features/storage/server/unpin";
 import { mayBeMinted } from "@/features/songs/minted";
+import { LICENCE_VERSION } from "@/lib/licence";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -18,7 +19,10 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
   await rateLimit(req as NextRequest, { limit: 30, windowMs: 60_000, scope: "track:upload" });
   const { id } = await params;
   const userId = await requireUserId();
-  const { ipfsUrl } = await parseJson(req, uploadTrackSchema);
+  const { ipfsUrl, rightsVersion } = await parseJson(req, uploadTrackSchema);
+  // The stored version must name the wording the user really saw: a tab from before a change asks again.
+  if (rightsVersion !== LICENCE_VERSION)
+    throw Conflict("The rights confirmation has changed. Reload the page and confirm again.");
 
   const db = await getDb();
   const track = await db.first<{ creator_id: string; editor_id: string | null; ipfs_url: string | null }>(
@@ -40,12 +44,15 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
   // Only audio this user uploaded through /api/uploads (counted in their quota).
   if (!(await ownsUpload(db, userId, ipfsUrl, "audio"))) throw Forbidden("Upload the audio first");
 
+  const now = Math.floor(Date.now() / 1000);
   await db.run(
-    "UPDATE tracks SET ipfs_url = ?, status = 'uploaded' WHERE id = ?",
+    "UPDATE tracks SET ipfs_url = ?, status = 'uploaded', rights_confirmed_at = ?, rights_version = ? WHERE id = ?",
     ipfsUrl,
+    now,
+    rightsVersion,
     id
   );
-  await markAttached(db, userId, ipfsUrl, Math.floor(Date.now() / 1000));
+  await markAttached(db, userId, ipfsUrl, now);
   // A replaced take is unpinned (#26), unless a fork or another track still uses it.
   if (track.ipfs_url && track.ipfs_url !== ipfsUrl)
     await releaseCids(db, getPinataOrNull(new URL(req.url).origin), cidsOf([track.ipfs_url]));

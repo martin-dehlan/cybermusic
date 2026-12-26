@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useApi } from "@/features/songs/hooks/useApi";
+import { TrackUploadRefused, useApi } from "@/features/songs/hooks/useApi";
+import { RightsDialog, type PendingAudio } from "@/features/songs/components/RightsDialog";
+import { LICENCE_VERSION } from "@/lib/licence";
 import { useIpfs } from "@/features/storage/hooks/useIpfs";
 import { AudioRejected } from "@/features/storage/audio/prepare-audio";
 import { useRecorder } from "@/features/daw/hooks/useRecorder";
@@ -70,6 +72,8 @@ export function DAW({
       return next;
     });
   }, []);
+  /** Chosen, dropped or recorded audio that waits for the rights confirmation. */
+  const [pendingAudio, setPendingAudio] = useState<PendingAudio | null>(null);
   const [trackOrder, setTrackOrder] = useState<number[]>([]);
   const [dragSourceId, setDragSourceId] = useState<number | null>(null);
   const [dragOverId, setDragOverId] = useState<number | null>(null);
@@ -448,6 +452,8 @@ export function DAW({
         e.target instanceof HTMLSelectElement
       )
         return;
+      // An open dialog owns the keyboard: Space there presses its buttons.
+      if (document.querySelector("dialog[open]")) return;
 
       switch (e.code) {
         case "Space":
@@ -497,6 +503,14 @@ export function DAW({
     if (recording && recordingTrackId !== null && !tracks.some((t) => t.id === recordingTrackId)) cancelRecording();
   }, [recording, recordingTrackId, tracks, cancelRecording]);
 
+  const askRights = useCallback(
+    (trackId: number, file: File, isTake: boolean) => {
+      const instrument = tracks.find((t) => t.id === trackId)?.instrument;
+      if (instrument) setPendingAudio({ trackId, instrument, file, isTake });
+    },
+    [tracks]
+  );
+
   const handleRecord = useCallback(
     async (trackId: number) => {
       if (recording && recordingTrackId === trackId) {
@@ -509,17 +523,10 @@ export function DAW({
         }
         try {
           const { blob } = await stopRecording();
-          const file = new File([blob], "recording.webm", { type: "audio/webm" });
-          setUploading(trackId, true);
           setRecordingTrackId(null);
-          const { url } = await uploadFile(file);
-          const updated = await uploadTrack(trackId, url);
-          onTrackUpdated(updated);
-          toast("Recording uploaded", "success");
-        } catch (err) {
-          toast(err instanceof AudioRejected ? err.message : "Recording failed", "error");
-        } finally {
-          setUploading(trackId, false);
+          askRights(trackId, new File([blob], "recording.webm", { type: "audio/webm" }), true);
+        } catch {
+          toast("Recording failed", "error");
         }
       } else {
         if (recording) cancelRecording();
@@ -532,25 +539,27 @@ export function DAW({
         }
       }
     },
-    [recording, recordingTrackId, tracks, stopRecording, startRecording, cancelRecording, setUploading, uploadFile, uploadTrack, onTrackUpdated, toast]
+    [recording, recordingTrackId, tracks, stopRecording, startRecording, cancelRecording, askRights, toast]
   );
 
-  const handleUpload = useCallback(
-    async (trackId: number, file: File) => {
-      setUploading(trackId, true);
-      try {
-        const { url } = await uploadFile(file);
-        const updated = await uploadTrack(trackId, url);
-        onTrackUpdated(updated);
-        toast("Track uploaded successfully", "success");
-      } catch (err) {
-        toast(err instanceof AudioRejected ? err.message : "Failed to upload track", "error");
-      } finally {
-        setUploading(trackId, false);
-      }
-    },
-    [setUploading, uploadFile, uploadTrack, onTrackUpdated, toast]
-  );
+  /** The rights are confirmed (M6.2): only now does the audio leave the browser. */
+  const handleRightsConfirmed = useCallback(async () => {
+    if (!pendingAudio) return;
+    const { trackId, file, isTake } = pendingAudio;
+    setPendingAudio(null);
+    setUploading(trackId, true);
+    try {
+      const { url } = await uploadFile(file);
+      const updated = await uploadTrack(trackId, url, LICENCE_VERSION);
+      onTrackUpdated(updated);
+      toast(isTake ? "Recording uploaded" : "Track uploaded successfully", "success");
+    } catch (err) {
+      const reason = err instanceof AudioRejected || err instanceof TrackUploadRefused ? err.message : null;
+      toast(reason ?? (isTake ? "Recording failed" : "Failed to upload track"), "error");
+    } finally {
+      setUploading(trackId, false);
+    }
+  }, [pendingAudio, setUploading, uploadFile, uploadTrack, onTrackUpdated, toast]);
 
   const handleDelete = useCallback(
     async (trackId: number) => {
@@ -573,6 +582,12 @@ export function DAW({
 
   return (
     <div className="bg-[#0c0c0e] rounded-xl overflow-hidden border border-zinc-800/50 shadow-2xl select-none">
+      <RightsDialog
+        audio={pendingAudio}
+        onConfirm={handleRightsConfirmed}
+        onCancel={() => setPendingAudio(null)}
+      />
+
       <TransportBar
         playing={playing}
         canPlay={uploadedCount > 0 && engine !== null}
@@ -654,13 +669,16 @@ export function DAW({
                 onVolumeChange={(v) => updateTrackState(track.id, { volume: v })}
                 onToggleMute={() => updateTrackState(track.id, { muted: !(ts?.muted ?? false) })}
                 onToggleSolo={() => updateTrackState(track.id, { solo: !(ts?.solo ?? false) })}
-                onUpload={(file) => handleUpload(track.id, file)}
+                onUpload={(file) => askRights(track.id, file, false)}
                 onRecord={() => handleRecord(track.id)}
                 onDelete={() => handleDelete(track.id)}
                 onDragStart={() => setDragSourceId(track.id)}
                 onDragOver={() => setDragOverId(track.id)}
                 onDragEnd={handleDragEnd}
-                onDropFile={(file) => handleUpload(track.id, file)}
+                onDropFile={(file) => {
+                  setDragOverTrackId(null);
+                  askRights(track.id, file, false);
+                }}
                 onDragFileOver={() => setDragOverTrackId(track.id)}
                 onDragFileLeave={() => setDragOverTrackId(null)}
               >

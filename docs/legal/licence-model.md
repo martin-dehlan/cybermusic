@@ -3,15 +3,16 @@
 > **Draft for the owner's legal check.** Written by the project, not by a lawyer. Nothing here is
 > legal advice. The user-facing wording lives in `src/lib/licence.ts`. The upload UI (M6.2),
 > NFT metadata (M5) and the ToS (M6.6) import it from there, so a change happens in one place.
-> Bump `LICENCE_VERSION` when the wording changes: each rights confirmation will record it (M6.2).
+> Bump `LICENCE_VERSION` when the wording changes: each rights confirmation records it (M6.2).
 
-## Status today (2026-12-23)
+## Status today (2026-12-26)
 
 This page describes the model as it will be once these parts are built. Until then:
 
-- **No consent is collected yet.** The upload shows neither the summary nor the rights
-  confirmation, and nothing is stored (M6.2, #41). Tracks uploaded before that carry no recorded
-  licence (open question 7).
+- **Consent is collected at every track upload** (M6.2, #41): the upload dialog shows the summary
+  and the rights confirmation, and the API refuses a track upload without it. The time and
+  `LICENCE_VERSION` are stored on the track (`rights_confirmed_at`, `rights_version`). Tracks
+  uploaded before that have neither and carry no recorded licence (open question 7).
 - **Minted metadata has no licence, attribution or contributors yet** (M5.2, #36).
 - **The mint note isn't shown yet and there is no ToS page** (M5.3, #37; M6.6, #45).
 - **Forks copy the cover and empty instrument slots, no audio.** Remix lineage is M4.4 (#31).
@@ -96,8 +97,8 @@ the **recording**:
   redistribution;
 - a cover of someone else's song, even if you recorded it yourself.
 
-The upload needs an explicit rights confirmation (M6.2, text `RIGHTS_CONFIRMATION`), stored with
-a timestamp and `LICENCE_VERSION`. Reports and takedowns: M6.3, M6.4, M6.5.
+The upload needs an explicit rights confirmation (M6.2, text `RIGHTS_CONFIRMATION`), stored on
+the track with a timestamp and `LICENCE_VERSION`. Reports and takedowns: M6.3, M6.4, M6.5.
 
 ## Open questions for the owner
 

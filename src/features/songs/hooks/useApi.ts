@@ -3,6 +3,9 @@
 import { useState, useCallback } from "react";
 import type { Song, Track } from "@/types";
 
+/** The server refused the track upload and says why, in a sentence for the user. */
+export class TrackUploadRefused extends Error {}
+
 type SongWithTracks = Song & { tracks: Track[] };
 
 export function useApi() {
@@ -94,12 +97,16 @@ export function useApi() {
   }, [authHeaders]);
 
   const uploadTrack = useCallback(
-    async (trackId: number, ipfsUrl: string): Promise<Track> => {
+    async (trackId: number, ipfsUrl: string, rightsVersion: string): Promise<Track> => {
       const res = await fetch(`/api/tracks/${trackId}/upload`, {
         method: "PUT",
         headers: authHeaders(),
-        body: JSON.stringify({ ipfsUrl }),
+        body: JSON.stringify({ ipfsUrl, rightsVersion }),
       });
+      if (res.status === 409) {
+        const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+        if (error) throw new TrackUploadRefused(error);
+      }
       if (!res.ok) throw new Error("Failed to upload track");
       return res.json();
     },

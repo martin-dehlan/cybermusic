@@ -20,7 +20,7 @@ export async function exportAccount(db: Db, userId: string) {
       userId
     ),
     db.all(
-      `SELECT id, song_id, instrument, status, ipfs_url, created_at,
+      `SELECT id, song_id, instrument, status, ipfs_url, rights_confirmed_at, rights_version, created_at,
               (creator_id = ?) AS created_by_you, (editor_id = ?) AS recorded_by_you
        FROM tracks WHERE creator_id = ? OR editor_id = ? ORDER BY created_at`,
       userId,

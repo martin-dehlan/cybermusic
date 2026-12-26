@@ -74,5 +74,9 @@ export interface Track {
   editorAddress?: string | null;
   status: TrackStatus;
   ipfsUrl?: string | null;
+  /** When the uploader confirmed the rights to the current audio (unix seconds, M6.2). */
+  rightsConfirmedAt?: number | null;
+  /** The LICENCE_VERSION they confirmed. */
+  rightsVersion?: string | null;
   createdAt: number;
 }

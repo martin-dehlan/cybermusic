@@ -4,6 +4,7 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { sessionCookie, sessionHeaders } from "./auth";
 import { installMockWallet } from "./mock-wallet";
 import { uploadAudio, uploadMetadata } from "./upload-helpers";
+import { LICENCE_VERSION } from "../src/lib/licence";
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.106" } });
 
@@ -57,7 +58,7 @@ test("after a mint the song page says minted without a reload (#106)", async ({ 
     await request.post("/api/tracks", { headers: auth, data: { songId: song.id, instrument: "Bass" } })
   ).json()) as { id: number };
   const take = await uploadAudio(request, auth);
-  expect((await request.put(`/api/tracks/${track.id}/upload`, { headers: auth, data: { ipfsUrl: take.url } })).status()).toBe(200);
+  expect((await request.put(`/api/tracks/${track.id}/upload`, { headers: auth, data: { ipfsUrl: take.url, rightsVersion: LICENCE_VERSION } })).status()).toBe(200);
   const meta = await uploadMetadata(request, auth);
   const patched = await request.patch(`/api/songs/${song.id}`, {
     headers: auth,

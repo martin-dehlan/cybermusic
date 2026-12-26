@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { SEED } from "./global-setup";
 import { sessionHeaders } from "./auth";
 import { uploadAudio } from "./upload-helpers";
+import { LICENCE_VERSION } from "../src/lib/licence";
 
 // Runs against the Pinata mock (no PINATA_JWT in the e2e server): same three steps as live.
 test.describe("Direct uploads (Pinata mock)", () => {
@@ -44,7 +45,7 @@ test.describe("Direct uploads (Pinata mock)", () => {
 
     const attach = await request.put(`/api/tracks/${SEED.trackId}/upload`, {
       headers: AUTH,
-      data: { ipfsUrl: result.url },
+      data: { ipfsUrl: result.url, rightsVersion: LICENCE_VERSION },
     });
     expect(attach.status()).toBe(200);
   });

@@ -2,6 +2,7 @@ import { test, expect, type APIRequestContext } from "@playwright/test";
 import { SEED } from "./global-setup";
 import { sessionHeaders } from "./auth";
 import { uploadAudio, uploadMetadata } from "./upload-helpers";
+import { LICENCE_VERSION } from "../src/lib/licence";
 
 // Delete = unpin (#26), against the Pinata mock: the mock gateway 404s once a file is unpinned.
 // Own rate-limit bucket (keyed by client IP, #6): this file signs more uploads than the
@@ -21,7 +22,7 @@ async function trackWithAudio(request: APIRequestContext, songId: number) {
   const t = await request.post("/api/tracks", { headers: AUTH, data: { songId, instrument: "Bass" } });
   const track = (await t.json()) as { id: number };
   const audio = await uploadAudio(request, AUTH);
-  const put = await request.put(`/api/tracks/${track.id}/upload`, { headers: AUTH, data: { ipfsUrl: audio.url } });
+  const put = await request.put(`/api/tracks/${track.id}/upload`, { headers: AUTH, data: { ipfsUrl: audio.url, rightsVersion: LICENCE_VERSION } });
   expect(put.status()).toBe(200);
   return { track, audio };
 }
@@ -39,7 +40,7 @@ test("replacing a take unpins the old one", async ({ request }) => {
   const s = await song(request, "Unpin retake");
   const { track, audio: first } = await trackWithAudio(request, s.id);
   const second = await uploadAudio(request, AUTH);
-  await request.put(`/api/tracks/${track.id}/upload`, { headers: AUTH, data: { ipfsUrl: second.url } });
+  await request.put(`/api/tracks/${track.id}/upload`, { headers: AUTH, data: { ipfsUrl: second.url, rightsVersion: LICENCE_VERSION } });
   expect((await request.get(first.url)).status()).toBe(404);
   expect((await request.get(second.url)).status()).toBe(200);
 });
@@ -113,7 +114,7 @@ test("a song with NFT metadata counts as possibly minted (#104): files and track
   expect((await patch({ ipfs_url: take.url })).status()).toBe(409);
   expect((await patch({ status: "open" })).status()).toBe(409);
   // The token's metadata lists every track's audio: no retake, no track delete.
-  expect((await request.put(`/api/tracks/${track.id}/upload`, { headers: AUTH, data: { ipfsUrl: mix.url } })).status()).toBe(409);
+  expect((await request.put(`/api/tracks/${track.id}/upload`, { headers: AUTH, data: { ipfsUrl: mix.url, rightsVersion: LICENCE_VERSION } })).status()).toBe(409);
   expect((await request.delete(`/api/tracks/${track.id}`, { headers: AUTH })).status()).toBe(409);
   expect((await request.post("/api/tracks", { headers: AUTH, data: { songId: s.id, instrument: "Drums" } })).status()).toBe(409);
   const retried = await uploadMetadata(request, AUTH);

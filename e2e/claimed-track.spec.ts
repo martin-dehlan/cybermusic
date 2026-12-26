@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { sessionCookie, sessionHeaders } from "./auth";
 
@@ -31,6 +31,15 @@ function wav(): Buffer {
   head.write("data", 36);
   head.writeUInt32LE(data.length, 40);
   return Buffer.concat([head, data]);
+}
+
+/** The rights dialog (M6.2): its upload button only works once the box is ticked. */
+async function confirmRights(page: Page) {
+  const dialog = page.getByRole("dialog", { name: "Confirm your rights" });
+  await expect(dialog.getByRole("button", { name: "Upload" })).toBeDisabled();
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Upload" }).click();
+  await expect(dialog).toBeHidden();
 }
 
 /** A song by one user with a Bass track claimed by a second user and a Drums track still open. */
@@ -82,6 +91,7 @@ test("a musician uploads into the track they claimed, and only that track (#102)
   const chooser = page.waitForEvent("filechooser");
   await page.getByTitle("Upload audio").click();
   await (await chooser).setFiles({ name: "bass.wav", mimeType: "audio/wav", buffer: wav() });
+  await confirmRights(page);
   await expect(page.getByText("Track uploaded successfully")).toBeVisible({ timeout: 30_000 });
   expect(await statuses()).toEqual({ [bass]: "uploaded", [drums]: "open" });
 });
@@ -95,6 +105,7 @@ test("a musician records into the track they claimed (#102)", async ({ page, con
   await page.getByTitle("Record", { exact: true }).click();
   await expect(page.getByText(/^REC 0:0[1-9]/)).toBeVisible();
   await page.getByTitle("Stop recording").click();
+  await confirmRights(page);
   await expect(page.getByText("Recording uploaded")).toBeVisible({ timeout: 30_000 });
   expect(await statuses()).toEqual({ [bass]: "uploaded", [drums]: "open" });
 });
@@ -130,6 +141,7 @@ test("a take that starts after a file arrived can be stopped and does not replac
   const chooser = page.waitForEvent("filechooser");
   await page.getByTitle("Upload audio").click();
   await (await chooser).setFiles({ name: "bass.wav", mimeType: "audio/wav", buffer: wav() });
+  await confirmRights(page);
   await expect(page.getByText("Track uploaded successfully")).toBeVisible({ timeout: 30_000 });
   const uploaded = await audioOf();
   expect(uploaded).toBeTruthy();
@@ -172,4 +184,45 @@ test("someone who claimed nothing gets no upload or record button", async ({ pag
   await expect(page.getByTitle("Drag to reorder")).toHaveCount(2);
   await expect(page.getByTitle("Upload audio")).toHaveCount(0);
   await expect(page.getByTitle("Record", { exact: true })).toHaveCount(0);
+});
+
+test("without the rights confirmation nothing leaves the browser (M6.2)", async ({ page, context, request, baseURL }) => {
+  test.setTimeout(60_000);
+  const { songId, claimer, bass, statuses } = await claimedSong(request);
+  await context.addCookies([await sessionCookie(claimer, baseURL!)]);
+  const uploads: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() !== "GET" && /\/api\/(uploads|storage|tracks)/.test(r.url())) uploads.push(r.url());
+  });
+  await page.goto(`/song/${songId}`);
+  const dialog = page.getByRole("dialog", { name: "Confirm your rights" });
+  const pick = async () => {
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByTitle("Upload audio").click();
+    await (await chooser).setFiles({ name: "bass.wav", mimeType: "audio/wav", buffer: wav() });
+    await expect(dialog).toBeVisible();
+  };
+
+  await pick();
+  await dialog.getByRole("checkbox").check();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  // The same file again: the dialog comes back, unticked.
+  await pick();
+  await expect(dialog.getByRole("checkbox")).not.toBeChecked();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+
+  // A take is the only copy: Escape keeps it, however often; only the button discards it.
+  await page.getByTitle("Record", { exact: true }).click();
+  await expect(page.getByText(/^REC 0:0[1-9]/)).toBeVisible();
+  await page.getByTitle("Stop recording").click();
+  await expect(dialog).toBeVisible();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Discard recording" }).click();
+  await expect(dialog).toBeHidden();
+
+  expect(uploads).toEqual([]);
+  expect((await statuses())[bass]).toBe("editing");
 });
