@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const prepareAudio = vi.fn();
 vi.mock("../audio/prepare-audio", () => ({ prepareAudio: (f: Blob) => prepareAudio(f) }));
 
-import { uploadToIpfs } from "./useIpfs";
+import { StorageFull, uploadToIpfs } from "./useIpfs";
 
 type Call = { url: string; init?: RequestInit };
 
@@ -52,6 +52,13 @@ describe("uploadToIpfs", () => {
     await uploadToIpfs(new File([new Uint8Array(4)], "cover.png", { type: "image/png" }));
     expect(prepareAudio).not.toHaveBeenCalled();
     expect((calls[1].init?.body as FormData).get("file")).toMatchObject({ name: "metadata.json" });
+  });
+
+  it("says when the storage quota is full, so the user is not told to try again", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ error: "Storage quota reached." }, { status: 413 }));
+    const upload = uploadToIpfs(new File([new Uint8Array(4)], "cover.png", { type: "image/png" }));
+    await expect(upload).rejects.toBeInstanceOf(StorageFull);
+    await expect(upload).rejects.toThrow("Storage quota reached.");
   });
 
   it("rejects unknown types before any request", async () => {

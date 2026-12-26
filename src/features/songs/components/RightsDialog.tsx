@@ -67,6 +67,7 @@ function RightsForm({ audio, onConfirm, onCancel }: RightsDialogProps & { audio:
       {audio.error && (
         <p role="alert" className="text-sm text-red-400">
           {audio.error}
+          {audio.isTake && <span className="block">Save a copy to keep your recording.</span>}
         </p>
       )}
       <p className="text-sm text-zinc-300">

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { TrackUploadRefused, useApi } from "@/features/songs/hooks/useApi";
 import { RightsDialog, type PendingAudio } from "@/features/songs/components/RightsDialog";
 import { LICENCE_VERSION } from "@/lib/licence";
-import { useIpfs } from "@/features/storage/hooks/useIpfs";
+import { StorageFull, useIpfs } from "@/features/storage/hooks/useIpfs";
 import { AudioRejected } from "@/features/storage/audio/prepare-audio";
 import { useRecorder } from "@/features/daw/hooks/useRecorder";
 import { useMetronome } from "@/features/daw/hooks/useMetronome";
@@ -544,17 +544,18 @@ export function DAW({
     [recording, recordingTrackId, tracks, stopRecording, startRecording, cancelRecording, askRights, toast]
   );
 
-  const closeRights = useCallback(() => setPendingAudio((prev) => prev.slice(1)), []);
+  // By id: a late close must not drop the next one in line.
+  const closeRights = useCallback((id?: number) => setPendingAudio((prev) => prev.filter((a) => a.id !== id)), []);
 
   /** The rights are confirmed (M6.2): only now does the audio leave the browser. */
   const handleRightsConfirmed = useCallback(async () => {
     const audio = pendingAudio[0];
     if (!audio) return;
     const { trackId, file, isTake } = audio;
-    closeRights();
+    closeRights(audio.id);
     // A take is the only copy: it goes back into the dialog, to retry or to save.
     const fail = (reason: string) => {
-      if (isTake) askRights(trackId, file, true, `${reason} Save a copy to keep your recording.`);
+      if (isTake) askRights(trackId, file, true, reason);
       else toast(reason, "error");
     };
     // Another file may have arrived, or be on its way, while the dialog was open: keep that one (#102).
@@ -568,7 +569,8 @@ export function DAW({
       onTrackUpdated(updated);
       toast(isTake ? "Recording uploaded" : "Track uploaded successfully", "success");
     } catch (err) {
-      const known = err instanceof AudioRejected || err instanceof TrackUploadRefused;
+      const known =
+        err instanceof AudioRejected || err instanceof StorageFull || err instanceof TrackUploadRefused;
       fail(known ? err.message : isTake ? "The upload failed. Try again." : "Failed to upload track");
     } finally {
       setUploading(trackId, false);
@@ -599,7 +601,7 @@ export function DAW({
       <RightsDialog
         audio={pendingAudio[0] ?? null}
         onConfirm={handleRightsConfirmed}
-        onCancel={closeRights}
+        onCancel={() => closeRights(pendingAudio[0]?.id)}
       />
 
       <TransportBar

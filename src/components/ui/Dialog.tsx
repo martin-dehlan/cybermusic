@@ -17,12 +17,11 @@ export function Dialog({ open, onClose, children, title, dismissible = true }: D
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (open) {
-      el.showModal();
-    } else {
-      el.close();
-    }
-  }, [open]);
+    // After every render, not only when `open` changes: the browser closes the element on Escape
+    // by itself, and the owner may keep it open to ask about the next thing.
+    if (open && !el.open) el.showModal();
+    else if (!open && el.open) el.close();
+  });
 
   return (
     <dialog
@@ -32,6 +31,8 @@ export function Dialog({ open, onClose, children, title, dismissible = true }: D
         if (!dismissible) e.preventDefault();
       }}
       onClose={() => {
+        // This event comes late: the dialog may already be open again.
+        if (ref.current?.open) return;
         // Browsers let a second Escape through even when the first was refused: open it again.
         if (!dismissible && open) ref.current?.showModal();
         else onClose();

@@ -305,3 +305,53 @@ test("a take confirmed while a file is still uploading does not replace the file
   await expect(dialog.getByRole("alert")).toContainText("already has audio");
   expect(attached).toBe(1);
 });
+
+test("Escape on a file's dialog brings up the failed take that waits behind it (M6.2)", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  const owner = randomUUID();
+  const headers = await sessionHeaders(owner, { "content-type": "application/json" });
+  const song = (await (
+    await request.post("/api/songs", { headers, data: { name: "Two tracks", duration: 30, bpm: 120 } })
+  ).json()) as { id: number };
+  for (const instrument of ["Bass", "Drums"])
+    expect((await request.post("/api/tracks", { headers, data: { songId: song.id, instrument } })).ok()).toBe(true);
+  await context.addCookies([await sessionCookie(owner, baseURL!)]);
+  let failTake = () => {};
+  const held = new Promise<void>((resolve) => (failTake = resolve));
+  let attached = 0;
+  await page.route("**/api/tracks/*/upload", async (route) => {
+    attached++;
+    await held;
+    await route.abort();
+  });
+  await page.goto(`/song/${song.id}`);
+  const dialog = page.getByRole("dialog", { name: "Confirm your rights" });
+
+  await page.getByTitle("Record", { exact: true }).first().click();
+  await expect(page.getByText(/^REC 0:0[1-9]/)).toBeVisible();
+  await page.getByTitle("Stop recording").click();
+  await confirmRights(page);
+  await expect.poll(() => attached, { timeout: 30_000 }).toBe(1);
+
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByTitle("Upload audio").last().click();
+  await (await chooser).setFiles({ name: "drums.wav", mimeType: "audio/wav", buffer: wav() });
+  await expect(dialog).toContainText("drums.wav");
+  const failed = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/upload"));
+  failTake();
+  await failed;
+  // Let the page handle the failure, so the take really waits behind the file.
+  await page.waitForTimeout(300);
+  await expect(dialog).toContainText("drums.wav");
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toContainText("your new recording");
+  await expect(dialog.getByRole("alert")).toContainText("Save a copy to keep your recording.");
+  await dialog.getByRole("button", { name: "Discard recording" }).click();
+  await expect(dialog).toBeHidden();
+});
