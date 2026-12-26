@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { SEED } from "./global-setup";
 import { sessionHeaders } from "./auth";
 import { uploadAudio } from "./upload-helpers";
@@ -87,7 +88,8 @@ test.describe("Direct uploads (Pinata mock)", () => {
 
 test.describe("Storage usage", () => {
   test("reports the quota and grows with an upload", async ({ request }) => {
-    const auth = await sessionHeaders(SEED.userId, { "content-type": "application/json" });
+    // Its own user: other specs upload and delete files of the seed user in parallel.
+    const auth = await sessionHeaders(randomUUID(), { "content-type": "application/json" });
     type Usage = { usedBytes: number; reservedBytes: number; quotaBytes: number };
     const before = (await (await request.get("/api/uploads/usage", { headers: auth })).json()) as Usage;
     expect(before.quotaBytes).toBeGreaterThan(0);
@@ -96,8 +98,7 @@ test.describe("Storage usage", () => {
     await uploadAudio(request, auth, bytes);
 
     const after = (await (await request.get("/api/uploads/usage", { headers: auth })).json()) as Usage;
-    // Other tests upload as the same user in parallel: usage only grows.
-    expect(after.usedBytes).toBeGreaterThanOrEqual(before.usedBytes + bytes.length);
+    expect(after.usedBytes).toBe(before.usedBytes + bytes.length);
   });
 
   test("needs a session", async ({ request }) => {

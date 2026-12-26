@@ -36,6 +36,8 @@ interface DAWProps {
   duration: number;
   bpm: number;
   isOwner: boolean;
+  /** Whether the signed-in user may upload or record into this track. */
+  canAddAudio: (track: Track) => boolean;
   onTrackUpdated: (track: Track) => void;
   onTrackDeleted: (trackId: number) => void;
 }
@@ -52,13 +54,22 @@ export function DAW({
   duration,
   bpm,
   isOwner,
+  canAddAudio,
   onTrackUpdated,
   onTrackDeleted,
 }: DAWProps) {
   const [trackStates, setTrackStates] = useState<Map<number, TrackState>>(new Map());
   const [currentTime, setCurrentTime] = useState(0);
   const [dragOverTrackId, setDragOverTrackId] = useState<number | null>(null);
-  const [uploadingTrackId, setUploadingTrackId] = useState<number | null>(null);
+  const [uploadingTrackIds, setUploadingTrackIds] = useState<ReadonlySet<number>>(new Set());
+  const setUploading = useCallback((trackId: number, on: boolean) => {
+    setUploadingTrackIds((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(trackId);
+      else next.delete(trackId);
+      return next;
+    });
+  }, []);
   const [trackOrder, setTrackOrder] = useState<number[]>([]);
   const [dragSourceId, setDragSourceId] = useState<number | null>(null);
   const [dragOverId, setDragOverId] = useState<number | null>(null);
@@ -481,13 +492,25 @@ export function DAW({
     });
   }, []);
 
+  // The track was deleted during its take: its stop button is gone, so stop the microphone here.
+  useEffect(() => {
+    if (recording && recordingTrackId !== null && !tracks.some((t) => t.id === recordingTrackId)) cancelRecording();
+  }, [recording, recordingTrackId, tracks, cancelRecording]);
+
   const handleRecord = useCallback(
     async (trackId: number) => {
       if (recording && recordingTrackId === trackId) {
+        // A file arrived during the take: end the take, keep the file.
+        if (tracks.find((t) => t.id === trackId)?.ipfsUrl) {
+          cancelRecording();
+          setRecordingTrackId(null);
+          toast("This track already has audio", "error");
+          return;
+        }
         try {
           const { blob } = await stopRecording();
           const file = new File([blob], "recording.webm", { type: "audio/webm" });
-          setUploadingTrackId(trackId);
+          setUploading(trackId, true);
           setRecordingTrackId(null);
           const { url } = await uploadFile(file);
           const updated = await uploadTrack(trackId, url);
@@ -496,12 +519,12 @@ export function DAW({
         } catch (err) {
           toast(err instanceof AudioRejected ? err.message : "Recording failed", "error");
         } finally {
-          setUploadingTrackId(null);
+          setUploading(trackId, false);
         }
       } else {
         if (recording) cancelRecording();
         try {
-          await startRecording();
+          if (!(await startRecording())) return;
           setRecordingTrackId(trackId);
           toast("Recording started — click again to stop", "info");
         } catch {
@@ -509,12 +532,12 @@ export function DAW({
         }
       }
     },
-    [recording, recordingTrackId, stopRecording, startRecording, cancelRecording, uploadFile, uploadTrack, onTrackUpdated, toast]
+    [recording, recordingTrackId, tracks, stopRecording, startRecording, cancelRecording, setUploading, uploadFile, uploadTrack, onTrackUpdated, toast]
   );
 
   const handleUpload = useCallback(
     async (trackId: number, file: File) => {
-      setUploadingTrackId(trackId);
+      setUploading(trackId, true);
       try {
         const { url } = await uploadFile(file);
         const updated = await uploadTrack(trackId, url);
@@ -523,10 +546,10 @@ export function DAW({
       } catch (err) {
         toast(err instanceof AudioRejected ? err.message : "Failed to upload track", "error");
       } finally {
-        setUploadingTrackId(null);
+        setUploading(trackId, false);
       }
     },
-    [uploadFile, uploadTrack, onTrackUpdated, toast]
+    [setUploading, uploadFile, uploadTrack, onTrackUpdated, toast]
   );
 
   const handleDelete = useCallback(
@@ -618,9 +641,10 @@ export function DAW({
                 muted={ts?.muted ?? false}
                 solo={ts?.solo ?? false}
                 isOwner={isOwner}
+                canAddAudio={canAddAudio(track)}
                 isDimmed={isDimmed}
                 isDragOver={dragOverTrackId === track.id}
-                isUploading={uploadingTrackId === track.id}
+                isUploading={uploadingTrackIds.has(track.id)}
                 isRecording={recording && recordingTrackId === track.id}
                 recordingTime={recordingTime}
                 beatPx={beatPx}

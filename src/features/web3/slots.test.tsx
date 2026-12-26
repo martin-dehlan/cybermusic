@@ -10,6 +10,7 @@ import type { Song } from "@/types";
 
 let root: Root | null = null;
 const container = () => document.body.appendChild(document.createElement("div"));
+const noop = () => {};
 const kinds = () => slotStore.getSnapshot().map((s) => s.kind).sort();
 
 afterEach(() => {
@@ -39,16 +40,22 @@ describe("wallet slots", () => {
   it("updates props on rerender without re-registering, and skips unchanged props", () => {
     root = createRoot(container());
     const song = { id: 1 } as Song;
-    act(() => root!.render(<MintPanel song={song} tracks={[]} />));
+    act(() => root!.render(<MintPanel song={song} tracks={[]} onSongUpdated={noop} />));
     const first = slotStore.getSnapshot();
-    act(() => root!.render(<MintPanel song={song} tracks={first[0] ? (first[0].props as { tracks: [] }).tracks : []} />));
+    act(() => root!.render(<MintPanel song={song} tracks={first[0] ? (first[0].props as { tracks: [] }).tracks : []} onSongUpdated={noop} />));
     expect(slotStore.getSnapshot()).toBe(first); // same props: no new snapshot, no re-render
     const song2 = { id: 2 } as Song;
-    act(() => root!.render(<MintPanel song={song2} tracks={[]} />));
+    act(() => root!.render(<MintPanel song={song2} tracks={[]} onSongUpdated={noop} />));
     const [slot] = slotStore.getSnapshot();
     expect(slotStore.getSnapshot()).toHaveLength(1);
     expect(slot.id).toBe(first[0].id);
     expect((slot.props as { song: Song }).song.id).toBe(2);
+  });
+
+  it("marks each slot as a RainbowKit root, or the wallet buttons in it have no styles (#133)", () => {
+    root = createRoot(container());
+    act(() => root!.render(<WalletButton />));
+    expect(slotStore.getSnapshot()[0].el.hasAttribute("data-rk")).toBe(true);
   });
 
   it("removes slots on unmount", () => {

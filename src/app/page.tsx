@@ -83,7 +83,7 @@ export default function Home() {
                 </svg>
               ),
               title: "Collaborate",
-              desc: "Other musicians find your song through the slot machine and claim an open track.",
+              desc: "Other musicians find your song through the slot machine, claim an open track and record their part.",
             },
             {
               icon: (

@@ -19,8 +19,8 @@ function SlotContent({ slot }: { slot: Slot }) {
     case "link-wallet":
       return <LinkWalletInner />;
     case "mint": {
-      const { song, tracks } = slot.props as { song: Song; tracks: Track[] };
-      return <CreateNFT song={song} tracks={tracks} />;
+      const props = slot.props as { song: Song; tracks: Track[]; onSongUpdated: (song: Song) => void };
+      return <CreateNFT {...props} />;
     }
   }
 }
