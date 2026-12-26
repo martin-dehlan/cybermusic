@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { SEED } from "./global-setup";
 import { sessionCookie } from "./auth";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { installMockWallet } from "./mock-wallet";
+import { installMockWallet, switchMockWalletChain } from "./mock-wallet";
 
 // The app is dark on every device (#133): a light system theme must not turn the page white.
 test.use({ colorScheme: "light", extraHTTPHeaders: { "x-forwarded-for": "203.0.113.133" } });
@@ -39,31 +39,59 @@ test("the wallet button in the header has RainbowKit's styles (#133)", async ({ 
   await expect(connect).not.toHaveCSS("border-radius", "0px");
 });
 
-test("the signed-in header fits a 360 px phone, wallet connected or not (#133)", async ({ page, context, baseURL }) => {
-  test.setTimeout(60_000);
-  await page.setViewportSize({ width: 360, height: 780 });
-  await installMockWallet(page, privateKeyToAccount(generatePrivateKey()));
-  await context.addCookies([await sessionCookie(SEED.userId, baseURL!)]);
-  await page.goto("/discover");
-  const nav = page.getByRole("navigation");
-  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+// Every state the header's wallet widget can take. A wrapped button never widens the page, so the
+// page width alone does not show a squeezed header.
+for (const signedIn of [true, false])
+  test(`the header fits from a 360 px phone up in every wallet state, signed ${signedIn ? "in" : "out"} (#133)`, async ({ page, context, baseURL }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 360, height: 780 });
+    await installMockWallet(page, privateKeyToAccount(generatePrivateKey()));
+    if (signedIn) await context.addCookies([await sessionCookie(SEED.userId, baseURL!)]);
+    await page.goto("/discover");
+    const nav = page.getByRole("navigation");
+    /** What does not fit: a sideways scroll, wrapped text, or neighbours that touch. */
+    const problems = () =>
+      nav.evaluate((el) => {
+        const found: string[] = [];
+        if (document.documentElement.scrollWidth > window.innerWidth) found.push("page scrolls sideways");
+        const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        while (texts.nextNode()) {
+          const range = document.createRange();
+          range.selectNodeContents(texts.currentNode);
+          const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+          if (tops.size > 1) found.push(`wraps: ${texts.currentNode.textContent}`);
+        }
+        const boxes = [...el.querySelectorAll("a, button")]
+          .map((e) => e.getBoundingClientRect())
+          .filter((r) => r.width > 0)
+          .sort((a, b) => a.left - b.left);
+        for (let i = 1; i < boxes.length; i++) if (boxes[i].left < boxes[i - 1].right + 2) found.push(`item ${i} touches the one before it`);
+        return found;
+      });
 
-  // The session arrives after the first paint; only then is the header at its fullest.
-  await expect(nav.getByRole("button", { name: "Logout" })).toBeVisible();
-  const connect = nav.getByRole("button", { name: /^connect/i });
-  await expect(connect).toBeVisible({ timeout: 20_000 });
-  const lines = await connect.evaluate((el) => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    /** At 360 px and on both sides of the header's breakpoints (640 ours, 768 RainbowKit's). */
+    const expectFits = async (state: string) => {
+      for (const width of [360, 639, 640, 767, 768]) {
+        await page.setViewportSize({ width, height: 780 });
+        // RainbowKit draws the connected buttons wider for a moment (under 150 ms), then settles.
+        await expect.poll(problems, `${state} at ${width} px`).toEqual([]);
+        if (process.env.SHOT_DIR) await nav.screenshot({ path: `${process.env.SHOT_DIR}/nav-${signedIn}-${state}-${width}.png` });
+      }
+    };
+
+    // The session arrives after the first paint; only then is the header at its fullest.
+    if (signedIn) await expect(nav.getByRole("button", { name: "Logout" })).toBeVisible();
+    const connect = nav.getByRole("button", { name: /^connect/i });
+    await expect(connect).toBeVisible({ timeout: 20_000 });
+    await expectFits("no wallet");
+    await page.setViewportSize({ width: 360, height: 780 });
+
+    await connect.click();
+    await page.getByRole("dialog").getByRole("button", { name: /e2e wallet/i }).click();
+    await expect(nav.getByTestId("rk-account-button")).toBeVisible();
+    await expectFits("connected");
+
+    await switchMockWalletChain(page, "0x1");
+    await expect(nav.getByText("Wrong network")).toBeVisible();
+    await expectFits("wrong network");
   });
-  expect(lines).toBe(1);
-  expect(await fits()).toBe(true);
-
-  await connect.click();
-  await page.getByRole("dialog").getByRole("button", { name: /e2e wallet/i }).click();
-  await expect(connect).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  // RainbowKit draws the connected buttons wider for a moment (under 150 ms), then settles.
-  await expect.poll(fits).toBe(true);
-});

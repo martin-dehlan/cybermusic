@@ -14,6 +14,7 @@ export async function installMockWallet(page: Page, account: PrivateKeyAccount, 
   await page.addInitScript(
     ({ address, chainId, txHash }) => {
       const listeners: Record<string, Array<(arg: unknown) => void>> = {};
+      let chain = chainId;
       let approved = false; // like a real wallet: no accounts until the user approves a connect
       const hexToText = (hex: string) =>
         new TextDecoder().decode(
@@ -29,9 +30,9 @@ export async function installMockWallet(page: Page, account: PrivateKeyAccount, 
             case "eth_accounts":
               return approved ? [address] : [];
             case "eth_chainId":
-              return chainId;
+              return chain;
             case "net_version":
-              return String(parseInt(chainId, 16));
+              return String(parseInt(chain, 16));
             case "wallet_switchEthereumChain":
             case "wallet_requestPermissions":
             case "wallet_revokePermissions":
@@ -56,6 +57,11 @@ export async function installMockWallet(page: Page, account: PrivateKeyAccount, 
         },
       };
       Object.defineProperty(window, "ethereum", { value: provider, configurable: true });
+      // The user picks another network inside the wallet: see `switchMockWalletChain`.
+      (window as unknown as { __e2eSetChain: (hex: string) => void }).__e2eSetChain = (hex) => {
+        chain = hex;
+        listeners.chainChanged?.forEach((fn) => fn(hex));
+      };
 
       // Announce like real extension wallets do (EIP-6963); RainbowKit lists only announced
       // wallets or its own wallet entries, not a bare `window.ethereum`.
@@ -75,4 +81,9 @@ export async function installMockWallet(page: Page, account: PrivateKeyAccount, 
     },
     { address: account.address, chainId: BASE_SEPOLIA_HEX, txHash: opts.txHash }
   );
+}
+
+/** Change the network inside the mock wallet, as its user would; the page gets `chainChanged`. */
+export async function switchMockWalletChain(page: Page, chainIdHex: string) {
+  await page.evaluate((hex) => (window as unknown as { __e2eSetChain: (hex: string) => void }).__e2eSetChain(hex), chainIdHex);
 }
