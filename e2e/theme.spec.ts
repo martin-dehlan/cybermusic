@@ -76,6 +76,8 @@ for (const signedIn of [true, false])
         await page.setViewportSize({ width, height: 780 });
         // RainbowKit draws the connected buttons wider for a moment (under 150 ms), then settles.
         await expect.poll(problems, `${state} at ${width} px`).toEqual([]);
+        // The name is the only link to one's own profile.
+        if (signedIn && width >= 640) await expect(nav.getByRole("link", { name: /^Maximiliane/ })).toBeVisible();
       }
     };
 

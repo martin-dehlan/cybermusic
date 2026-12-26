@@ -61,7 +61,7 @@ export function Navbar() {
             <Link
               href={`/profile/${userId}`}
               title={userName}
-              className="text-sm text-zinc-400 hover:text-white transition hidden md:block max-w-32 truncate"
+              className="text-sm text-zinc-400 hover:text-white transition hidden sm:block max-w-12 md:max-w-32 truncate"
             >
               {userName}
             </Link>
