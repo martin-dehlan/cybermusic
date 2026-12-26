@@ -10,7 +10,10 @@ interface TrackRowProps {
   volume: number;
   muted: boolean;
   solo: boolean;
+  /** The song's creator: may delete the track. */
   isOwner: boolean;
+  /** May upload or record into this track: its creator or the musician who claimed it. */
+  canAddAudio: boolean;
   isDimmed: boolean;
   isDragOver: boolean;
   isUploading: boolean;
@@ -55,6 +58,7 @@ export function TrackRow({
   muted,
   solo,
   isOwner,
+  canAddAudio,
   isDimmed,
   isDragOver,
   isUploading,
@@ -164,7 +168,7 @@ export function TrackRow({
             title={`Vol ${Math.round(volume * 100)}%`}
           />
 
-          {isOwner && !track.ipfsUrl && (
+          {canAddAudio && !track.ipfsUrl && (
             <>
               <input
                 ref={fileRef}
@@ -178,7 +182,7 @@ export function TrackRow({
               />
               <button
                 onClick={() => fileRef.current?.click()}
-                className="w-6 h-6 flex items-center justify-center rounded bg-zinc-800/90 hover:bg-blue-600 transition text-zinc-400 hover:text-white"
+                className="w-6 h-6 shrink-0 flex items-center justify-center rounded bg-zinc-800/90 hover:bg-blue-600 transition text-zinc-400 hover:text-white"
                 title="Upload audio"
               >
                 <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
@@ -187,7 +191,7 @@ export function TrackRow({
               </button>
               <button
                 onClick={onRecord}
-                className={`w-6 h-6 flex items-center justify-center rounded transition ${
+                className={`w-6 h-6 shrink-0 flex items-center justify-center rounded transition ${
                   isRecording ? "bg-red-500 animate-pulse" : "bg-zinc-800/90 hover:bg-zinc-700"
                 }`}
                 title={isRecording ? "Stop recording" : "Record"}
@@ -200,7 +204,7 @@ export function TrackRow({
           {isOwner && (
             <button
               onClick={onDelete}
-              className="w-6 h-6 flex items-center justify-center text-zinc-700 hover:text-red-400 transition opacity-0 group-hover:opacity-100"
+              className="w-6 h-6 shrink-0 flex items-center justify-center text-zinc-700 hover:text-red-400 transition opacity-0 group-hover:opacity-100"
               title="Delete track"
             >
               <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5">
@@ -261,18 +265,19 @@ export function TrackRow({
           onDragOver={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            onDragFileOver();
+            if (canAddAudio) onDragFileOver();
           }}
           onDragLeave={onDragFileLeave}
           onDrop={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            if (!canAddAudio) return;
             const file = e.dataTransfer.files[0];
             if (file && file.type.startsWith("audio/")) onDropFile(file);
           }}
         >
           <span className="text-sm text-zinc-600">
-            {isDragOver ? "Drop audio file here" : "Drop audio or click upload"}
+            {!canAddAudio ? "No audio yet" : isDragOver ? "Drop audio file here" : "Drop audio or click upload"}
           </span>
         </div>
       )}

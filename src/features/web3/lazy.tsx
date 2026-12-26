@@ -50,7 +50,8 @@ function WalletSlot({ kind, props, className }: { kind: SlotKind; props: object;
     if (ref.current) slotStore.set({ id, kind, el: ref.current, props });
   }, [id, kind, props]);
   useEffect(() => () => slotStore.remove(id), [id]);
-  return <div ref={ref} className={className} />;
+  // RainbowKit scopes its styles to [data-rk]; the slots sit outside its own root element (#133).
+  return <div ref={ref} data-rk="" className={className} />;
 }
 
 export function WalletButton(props: React.ComponentProps<typeof ConnectButton>) {
@@ -66,7 +67,8 @@ export function WalletLink() {
   return <WalletSlot kind="link-wallet" props={EMPTY} className="min-h-10" />;
 }
 
-export function MintPanel(props: { song: Song; tracks: Track[] }) {
+/** `onSongUpdated` gets the saved song after each mint step; keep it stable (useCallback). */
+export function MintPanel(props: { song: Song; tracks: Track[]; onSongUpdated: (song: Song) => void }) {
   return <WalletSlot kind="mint" props={props} />;
 }
 

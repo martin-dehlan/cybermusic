@@ -12,9 +12,11 @@ import type { Song, Track } from "@/types";
 interface CreateNFTProps {
   song: Song;
   tracks: Track[];
+  /** The saved song after each step, so the page around the panel shows its new status (#106). */
+  onSongUpdated: (song: Song) => void;
 }
 
-export function CreateNFT({ song, tracks }: CreateNFTProps) {
+export function CreateNFT({ song, tracks, onSongUpdated }: CreateNFTProps) {
   const { isConnected } = useAccount();
   const { mixing, progress, mixTracks } = useAudioMixer();
   const { uploading, uploadFile, uploadJson } = useIpfs();
@@ -34,8 +36,8 @@ export function CreateNFT({ song, tracks }: CreateNFTProps) {
   // The transaction confirmed: record it, which freezes the song for good (#104). If this
   // write fails, the song stays "meta", which the server already treats as possibly minted.
   useEffect(() => {
-    if (isSuccess) updateSong(song.id, { status: "minted" }).catch(() => {});
-  }, [isSuccess, song.id, updateSong]);
+    if (isSuccess) updateSong(song.id, { status: "minted" }).then(onSongUpdated).catch(() => {});
+  }, [isSuccess, song.id, updateSong, onSongUpdated]);
 
   // Step 1: Mix all tracks into one audio file
   const handleMix = async () => {
@@ -46,7 +48,7 @@ export function CreateNFT({ song, tracks }: CreateNFTProps) {
       const trackUrls = (fresh.tracks ?? []).filter((t) => t.ipfsUrl).map((t) => t.ipfsUrl!);
       const blob = await mixTracks({ trackUrls, duration: song.duration });
       const { url } = await uploadFile(blob);
-      await updateSong(song.id, { status: "uploaded", ipfs_url: url } as never);
+      onSongUpdated(await updateSong(song.id, { status: "uploaded", ipfs_url: url } as never));
       setMixUrl(url);
       setStep(2);
     } catch {
@@ -81,7 +83,7 @@ export function CreateNFT({ song, tracks }: CreateNFTProps) {
         })),
       };
       const { url } = await uploadJson(metadata);
-      await updateSong(song.id, { status: "meta", meta_url: url } as never);
+      onSongUpdated(await updateSong(song.id, { status: "meta", meta_url: url } as never));
       setMetadataUri(url);
       setStep(3);
     } catch {
@@ -95,10 +97,28 @@ export function CreateNFT({ song, tracks }: CreateNFTProps) {
     mint(metadataUri, quantity);
   };
 
+  const success = (
+    <div className="space-y-2">
+      <p className="text-green-400 text-lg font-bold">
+        Success! Your NFT was minted!
+      </p>
+      {txHash && (
+        <a
+          href={`https://sepolia.basescan.org/tx/${txHash}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-sm text-blue-400 hover:underline"
+        >
+          View on Basescan
+        </a>
+      )}
+    </div>
+  );
+
   if (song.status === "minted") {
     return (
       <div className="mt-8 p-6 bg-zinc-900 border border-zinc-800 rounded-xl text-center text-zinc-400">
-        This song is minted as an NFT.
+        {isSuccess ? success : "This song is minted as an NFT."}
       </div>
     );
   }
@@ -208,21 +228,7 @@ export function CreateNFT({ song, tracks }: CreateNFTProps) {
               <ConnectButton label="Connect Wallet to Mint" />
             </div>
           ) : isSuccess ? (
-            <div className="space-y-2">
-              <p className="text-green-400 text-lg font-bold">
-                Success! Your NFT was minted!
-              </p>
-              {txHash && (
-                <a
-                  href={`https://sepolia.basescan.org/tx/${txHash}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm text-blue-400 hover:underline"
-                >
-                  View on Basescan
-                </a>
-              )}
-            </div>
+            success
           ) : (
             <div className="space-y-4">
               <div>

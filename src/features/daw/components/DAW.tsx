@@ -36,6 +36,8 @@ interface DAWProps {
   duration: number;
   bpm: number;
   isOwner: boolean;
+  /** Whether the signed-in user may upload or record into this track. */
+  canAddAudio: (track: Track) => boolean;
   onTrackUpdated: (track: Track) => void;
   onTrackDeleted: (trackId: number) => void;
 }
@@ -52,6 +54,7 @@ export function DAW({
   duration,
   bpm,
   isOwner,
+  canAddAudio,
   onTrackUpdated,
   onTrackDeleted,
 }: DAWProps) {
@@ -618,6 +621,7 @@ export function DAW({
                 muted={ts?.muted ?? false}
                 solo={ts?.solo ?? false}
                 isOwner={isOwner}
+                canAddAudio={canAddAudio(track)}
                 isDimmed={isDimmed}
                 isDragOver={dragOverTrackId === track.id}
                 isUploading={uploadingTrackId === track.id}

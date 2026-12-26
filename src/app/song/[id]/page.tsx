@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useApi } from "@/features/songs/hooks/useApi";
 import { mayBeMinted } from "@/features/songs/minted";
+import { mayAddAudio } from "@/features/songs/track-access";
 import { AddTrackDialog } from "@/features/songs/components/AddTrackDialog";
 import { MintPanel } from "@/features/web3/lazy";
 import { ExportPanel } from "@/features/songs/components/ExportPanel";
@@ -45,6 +46,11 @@ export default function SongDetail() {
       fetchSong(songId).then(setSong).catch(() => router.push("/discover"));
     }
   }, [songId, fetchSong, router]);
+
+  // Stable, so the wallet slot does not see new props on every render of this page.
+  const handleSongUpdated = useCallback((updated: Song) => {
+    setSong((prev) => (prev ? { ...prev, ...updated, tracks: prev.tracks } : prev));
+  }, []);
 
   if (!song) {
     return (
@@ -225,6 +231,7 @@ export default function SongDetail() {
         duration={song.duration}
         bpm={song.bpm}
         isOwner={isOwner}
+        canAddAudio={(track) => mayAddAudio(song, track, userId)}
         onTrackUpdated={handleTrackUpdated}
         onTrackDeleted={handleTrackDeleted}
       />
@@ -236,7 +243,7 @@ export default function SongDetail() {
       </div>
 
       {/* NFT Mint Section */}
-      {isOwner && <MintPanel song={song} tracks={song.tracks} />}
+      {isOwner && <MintPanel song={song} tracks={song.tracks} onSongUpdated={handleSongUpdated} />}
 
       {/* Add Track Dialog */}
       <AddTrackDialog

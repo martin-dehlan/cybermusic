@@ -74,6 +74,9 @@ test("a musician uploads into the track they claimed, and only that track (#102)
   await expect(page.getByTitle("Upload audio")).toHaveCount(1);
   await expect(page.getByTitle("Record", { exact: true })).toHaveCount(1);
   await expect(page.getByTitle("Delete track")).toHaveCount(0);
+  // Full 24 px targets: the narrow track header used to squeeze them to a sliver.
+  for (const title of ["Upload audio", "Record"])
+    expect((await page.getByTitle(title, { exact: true }).boundingBox())?.width).toBe(24);
 
   const chooser = page.waitForEvent("filechooser");
   await page.getByTitle("Upload audio").click();
