@@ -40,10 +40,14 @@ browser                         API (Worker)                          Pinata
 - `PUT /api/tracks/:id/upload` needs `rightsVersion`, the `LICENCE_VERSION` the user confirmed:
   400 when it is missing, 409 when it is not the current wording (a tab from before a change).
   The track stores `rights_confirmed_at` and `rights_version` with the audio; a new take
-  overwrites both. Who confirmed is the uploader: the `uploads` row with that CID.
-- `POST /api/uploads` does not ask: it also signs mixes and NFT files, which are made from
-  tracks that were confirmed. A file signed without a confirmation can't reach a track, and an
-  unused one is unpinned by the sweep (below).
+  overwrites both. Who confirmed is not stored on its own: it is the uploader in the `uploads` row
+  with that CID. `uploads.cid` is not unique, so when two people uploaded the same bytes, the rows
+  alone don't say which of them confirmed.
+- `POST /api/uploads` does not ask: it also signs mixes and NFT files. The app builds a mix
+  from the song's tracks, but the API does not check that, and tracks from before M6.2 may be
+  unconfirmed. A file can't reach a track without a confirmation, and an unused one is unpinned by
+  the sweep (below).
+- A failed upload puts a recorded take back into the dialog, to retry or to save a copy.
 
 ## Audio: validation and compression in the browser (#24)
 

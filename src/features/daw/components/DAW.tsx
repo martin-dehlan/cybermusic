@@ -72,8 +72,9 @@ export function DAW({
       return next;
     });
   }, []);
-  /** Chosen, dropped or recorded audio that waits for the rights confirmation. */
-  const [pendingAudio, setPendingAudio] = useState<PendingAudio | null>(null);
+  /** Chosen, dropped or recorded audio that waits for the rights confirmation; the first is asked now. */
+  const [pendingAudio, setPendingAudio] = useState<PendingAudio[]>([]);
+  const nextPendingId = useRef(0);
   const [trackOrder, setTrackOrder] = useState<number[]>([]);
   const [dragSourceId, setDragSourceId] = useState<number | null>(null);
   const [dragOverId, setDragOverId] = useState<number | null>(null);
@@ -504,9 +505,10 @@ export function DAW({
   }, [recording, recordingTrackId, tracks, cancelRecording]);
 
   const askRights = useCallback(
-    (trackId: number, file: File, isTake: boolean) => {
-      const instrument = tracks.find((t) => t.id === trackId)?.instrument;
-      if (instrument) setPendingAudio({ trackId, instrument, file, isTake });
+    (trackId: number, file: File, isTake: boolean, error?: string) => {
+      const instrument = tracks.find((t) => t.id === trackId)?.instrument ?? "Track";
+      const id = nextPendingId.current++;
+      setPendingAudio((prev) => [...prev, { id, trackId, instrument, file, isTake, error }]);
     },
     [tracks]
   );
@@ -542,11 +544,23 @@ export function DAW({
     [recording, recordingTrackId, tracks, stopRecording, startRecording, cancelRecording, askRights, toast]
   );
 
+  const closeRights = useCallback(() => setPendingAudio((prev) => prev.slice(1)), []);
+
   /** The rights are confirmed (M6.2): only now does the audio leave the browser. */
   const handleRightsConfirmed = useCallback(async () => {
-    if (!pendingAudio) return;
-    const { trackId, file, isTake } = pendingAudio;
-    setPendingAudio(null);
+    const audio = pendingAudio[0];
+    if (!audio) return;
+    const { trackId, file, isTake } = audio;
+    closeRights();
+    // A take is the only copy: it goes back into the dialog, to retry or to save.
+    const fail = (reason: string) => {
+      if (isTake) askRights(trackId, file, true, `${reason} Save a copy to keep your recording.`);
+      else toast(reason, "error");
+    };
+    // Another file may have arrived, or be on its way, while the dialog was open: keep that one (#102).
+    if (tracks.find((t) => t.id === trackId)?.ipfsUrl) return fail("This track already has audio.");
+    if (uploadingTrackIds.has(trackId)) return fail("Another file is still uploading to this track.");
+
     setUploading(trackId, true);
     try {
       const { url } = await uploadFile(file);
@@ -554,12 +568,12 @@ export function DAW({
       onTrackUpdated(updated);
       toast(isTake ? "Recording uploaded" : "Track uploaded successfully", "success");
     } catch (err) {
-      const reason = err instanceof AudioRejected || err instanceof TrackUploadRefused ? err.message : null;
-      toast(reason ?? (isTake ? "Recording failed" : "Failed to upload track"), "error");
+      const known = err instanceof AudioRejected || err instanceof TrackUploadRefused;
+      fail(known ? err.message : isTake ? "The upload failed. Try again." : "Failed to upload track");
     } finally {
       setUploading(trackId, false);
     }
-  }, [pendingAudio, setUploading, uploadFile, uploadTrack, onTrackUpdated, toast]);
+  }, [pendingAudio, tracks, uploadingTrackIds, closeRights, askRights, setUploading, uploadFile, uploadTrack, onTrackUpdated, toast]);
 
   const handleDelete = useCallback(
     async (trackId: number) => {
@@ -583,9 +597,9 @@ export function DAW({
   return (
     <div className="bg-[#0c0c0e] rounded-xl overflow-hidden border border-zinc-800/50 shadow-2xl select-none">
       <RightsDialog
-        audio={pendingAudio}
+        audio={pendingAudio[0] ?? null}
         onConfirm={handleRightsConfirmed}
-        onCancel={() => setPendingAudio(null)}
+        onCancel={closeRights}
       />
 
       <TransportBar

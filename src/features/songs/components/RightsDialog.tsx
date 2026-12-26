@@ -6,11 +6,25 @@ import { CONTRIBUTION_LICENCE, RIGHTS_CONFIRMATION, UPLOAD_LICENCE_SUMMARY } fro
 
 /** Audio that waits for the rights confirmation before it leaves the browser. */
 export interface PendingAudio {
+  /** Tells two waiting files apart, also two tries with the same one. */
+  id: number;
   trackId: number;
   instrument: string;
   file: File;
   /** Recorded here, so this is the only copy: closing the dialog throws it away. */
   isTake: boolean;
+  /** Why the last try failed. */
+  error?: string;
+}
+
+function saveCopy(file: File) {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.name;
+  link.click();
+  // Later, not now: some browsers start reading the file after the click returns.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 interface RightsDialogProps {
@@ -30,7 +44,7 @@ export function RightsDialog({ audio, onConfirm, onCancel }: RightsDialogProps) 
       dismissible={!audio?.isTake}
     >
       {/* Mounted per file, so the box always starts unchecked. */}
-      {audio && <RightsForm audio={audio} onConfirm={onConfirm} onCancel={onCancel} />}
+      {audio && <RightsForm key={audio.id} audio={audio} onConfirm={onConfirm} onCancel={onCancel} />}
     </Dialog>
   );
 }
@@ -50,6 +64,11 @@ function RightsForm({ audio, onConfirm, onCancel }: RightsDialogProps & { audio:
       <p className="text-sm text-zinc-400 break-words">
         {audio.instrument}: {audio.isTake ? "your new recording" : audio.file.name}
       </p>
+      {audio.error && (
+        <p role="alert" className="text-sm text-red-400">
+          {audio.error}
+        </p>
+      )}
       <p className="text-sm text-zinc-300">
         {UPLOAD_LICENCE_SUMMARY}{" "}
         <a
@@ -74,7 +93,16 @@ function RightsForm({ audio, onConfirm, onCancel }: RightsDialogProps & { audio:
           {RIGHTS_CONFIRMATION}
         </label>
       </div>
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
+        {audio.isTake && (
+          <button
+            type="button"
+            onClick={() => saveCopy(audio.file)}
+            className="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-sm transition"
+          >
+            Save a copy
+          </button>
+        )}
         <button
           type="button"
           onClick={onCancel}
@@ -85,7 +113,7 @@ function RightsForm({ audio, onConfirm, onCancel }: RightsDialogProps & { audio:
         <button
           type="submit"
           disabled={!confirmed}
-          className="px-4 py-2 bg-green-700 hover:bg-green-600 disabled:bg-zinc-700 disabled:text-zinc-400 rounded-lg text-sm font-medium transition"
+          className="px-4 py-2 bg-green-700 hover:bg-green-600 disabled:opacity-50 disabled:pointer-events-none rounded-lg text-sm font-medium transition"
         >
           Upload
         </button>

@@ -7,7 +7,7 @@
 
 ## Status today (2026-12-26)
 
-This page describes the model as it will be once these parts are built. Until then:
+This page describes the model as it will be once every part is built. Where it stands:
 
 - **Consent is collected at every track upload** (M6.2, #41): the upload dialog shows the summary
   and the rights confirmation, and the API refuses a track upload without it. The time and

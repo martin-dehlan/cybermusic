@@ -37,6 +37,11 @@ function wav(): Buffer {
 async function confirmRights(page: Page) {
   const dialog = page.getByRole("dialog", { name: "Confirm your rights" });
   await expect(dialog.getByRole("button", { name: "Upload" })).toBeDisabled();
+  // Dialogs sit in the middle of the page, not in its top left corner.
+  const box = (await dialog.boundingBox())!;
+  const view = page.viewportSize()!;
+  expect(Math.abs(box.x + box.width / 2 - view.width / 2)).toBeLessThan(2);
+  expect(Math.abs(box.y + box.height / 2 - view.height / 2)).toBeLessThan(2);
   await dialog.getByRole("checkbox").check();
   await dialog.getByRole("button", { name: "Upload" }).click();
   await expect(dialog).toBeHidden();
@@ -225,4 +230,78 @@ test("without the rights confirmation nothing leaves the browser (M6.2)", async 
 
   expect(uploads).toEqual([]);
   expect((await statuses())[bass]).toBe("editing");
+});
+
+test("a take survives a failed upload and can be sent again (M6.2)", async ({ page, context, request, baseURL }) => {
+  test.setTimeout(60_000);
+  const { songId, claimer, bass, drums, statuses } = await claimedSong(request);
+  await context.addCookies([await sessionCookie(claimer, baseURL!)]);
+  await page.goto(`/song/${songId}`);
+  const dialog = page.getByRole("dialog", { name: "Confirm your rights" });
+  await page.route("**/api/tracks/*/upload", (route) => route.abort(), { times: 1 });
+
+  await page.getByTitle("Record", { exact: true }).click();
+  await expect(page.getByText(/^REC 0:0[1-9]/)).toBeVisible();
+  await page.getByTitle("Stop recording").click();
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Upload" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("The upload failed", { timeout: 30_000 });
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Save a copy" }).click();
+  expect((await download).suggestedFilename()).toBe("recording.webm");
+
+  await confirmRights(page);
+  await expect(page.getByText("Recording uploaded")).toBeVisible({ timeout: 30_000 });
+  expect(await statuses()).toEqual({ [bass]: "uploaded", [drums]: "open" });
+});
+
+test("a take confirmed while a file is still uploading does not replace the file (M6.2)", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  const { songId, claimer } = await claimedSong(request);
+  await context.addCookies([await sessionCookie(claimer, baseURL!)]);
+  await page.addInitScript(() => {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    const answered = new Promise<void>((resolve) => ((window as unknown as { allowMic: () => void }).allowMic = resolve));
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      await answered;
+      return real(constraints);
+    };
+  });
+  let letFileLand = () => {};
+  const held = new Promise<void>((resolve) => (letFileLand = resolve));
+  let attached = 0;
+  await page.route("**/api/tracks/*/upload", async (route) => {
+    attached++;
+    await held;
+    await route.continue();
+  });
+  await page.goto(`/song/${songId}`);
+  const dialog = page.getByRole("dialog", { name: "Confirm your rights" });
+  const confirmTake = async () => {
+    await dialog.getByRole("checkbox").check();
+    await dialog.getByRole("button", { name: "Upload" }).click();
+  };
+
+  await page.getByTitle("Record", { exact: true }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByTitle("Upload audio").click();
+  await (await chooser).setFiles({ name: "bass.wav", mimeType: "audio/wav", buffer: wav() });
+  await confirmRights(page);
+  await expect.poll(() => attached, { timeout: 30_000 }).toBe(1);
+
+  await page.evaluate(() => (window as unknown as { allowMic: () => void }).allowMic());
+  await expect(page.getByText(/^REC 0:0[1-9]/)).toBeVisible();
+  await page.getByTitle("Stop recording").click();
+  await confirmTake();
+  await expect(dialog.getByRole("alert")).toContainText("still uploading");
+  letFileLand();
+  await expect(page.getByText("Track uploaded successfully")).toBeVisible({ timeout: 30_000 });
+  await confirmTake();
+  await expect(dialog.getByRole("alert")).toContainText("already has audio");
+  expect(attached).toBe(1);
 });
