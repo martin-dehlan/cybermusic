@@ -60,7 +60,8 @@ export function Navbar() {
           {isLoggedIn && userName && userId && (
             <Link
               href={`/profile/${userId}`}
-              className="text-sm text-zinc-400 hover:text-white transition hidden sm:block"
+              title={userName}
+              className="text-sm text-zinc-400 hover:text-white transition hidden md:block max-w-32 truncate"
             >
               {userName}
             </Link>

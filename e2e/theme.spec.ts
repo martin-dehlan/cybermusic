@@ -46,7 +46,8 @@ for (const signedIn of [true, false])
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 360, height: 780 });
     await installMockWallet(page, privateKeyToAccount(generatePrivateKey()));
-    if (signedIn) await context.addCookies([await sessionCookie(SEED.userId, baseURL!)]);
+    // A long name: the three letters the other specs use would hide a squeezed header.
+    if (signedIn) await context.addCookies([await sessionCookie(SEED.userId, baseURL!, { name: "Maximiliane Musterfrau-Beispiel" })]);
     await page.goto("/discover");
     const nav = page.getByRole("navigation");
     /** What does not fit: a sideways scroll, wrapped text, or neighbours that touch. */
@@ -75,7 +76,6 @@ for (const signedIn of [true, false])
         await page.setViewportSize({ width, height: 780 });
         // RainbowKit draws the connected buttons wider for a moment (under 150 ms), then settles.
         await expect.poll(problems, `${state} at ${width} px`).toEqual([]);
-        if (process.env.SHOT_DIR) await nav.screenshot({ path: `${process.env.SHOT_DIR}/nav-${signedIn}-${state}-${width}.png` });
       }
     };
 
