@@ -168,7 +168,7 @@ export function TrackRow({
             title={`Vol ${Math.round(volume * 100)}%`}
           />
 
-          {canAddAudio && !track.ipfsUrl && (
+          {canAddAudio && !isRecording && !track.ipfsUrl && (
             <>
               <input
                 ref={fileRef}
@@ -195,7 +195,8 @@ export function TrackRow({
           {(canAddAudio || isRecording) && !track.ipfsUrl && (
             <button
               onClick={onRecord}
-              className={`w-6 h-6 shrink-0 flex items-center justify-center rounded transition ${
+              disabled={isUploading && !isRecording}
+              className={`w-6 h-6 shrink-0 flex items-center justify-center rounded transition disabled:opacity-40 ${
                 isRecording ? "bg-red-500 animate-pulse" : "bg-zinc-800/90 hover:bg-zinc-700"
               }`}
               title={isRecording ? "Stop recording" : "Record"}

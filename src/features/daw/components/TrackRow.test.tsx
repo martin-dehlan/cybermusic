@@ -107,4 +107,12 @@ describe("TrackRow", () => {
     expect(button("Stop recording")).not.toBeNull();
     expect(button("Upload audio")).toBeNull();
   });
+
+  it("never uploads and records at once: the finished upload would take the stop button away", () => {
+    render({ canAddAudio: true, isRecording: true });
+    expect(button("Upload audio")).toBeNull();
+    expect(button("Stop recording")).toHaveProperty("disabled", false);
+    render({ canAddAudio: true, isUploading: true });
+    expect(button("Record")).toHaveProperty("disabled", true);
+  });
 });
