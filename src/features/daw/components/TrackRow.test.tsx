@@ -101,4 +101,10 @@ describe("TrackRow", () => {
     expect(dropAudio().defaultPrevented).toBe(true);
     expect(onDropFile).not.toHaveBeenCalled();
   });
+
+  it("keeps the stop button while recording, even once the song no longer takes audio", () => {
+    render({ canAddAudio: false, isRecording: true });
+    expect(button("Stop recording")).not.toBeNull();
+    expect(button("Upload audio")).toBeNull();
+  });
 });

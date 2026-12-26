@@ -189,16 +189,19 @@ export function TrackRow({
                   <path d="M8 2l4 4h-3v5H7V6H4l4-4zM2 12h12v2H2z" />
                 </svg>
               </button>
-              <button
-                onClick={onRecord}
-                className={`w-6 h-6 shrink-0 flex items-center justify-center rounded transition ${
-                  isRecording ? "bg-red-500 animate-pulse" : "bg-zinc-800/90 hover:bg-zinc-700"
-                }`}
-                title={isRecording ? "Stop recording" : "Record"}
-              >
-                <div className={`rounded-full ${isRecording ? "w-2 h-2 bg-white" : "w-2.5 h-2.5 bg-red-400"}`} />
-              </button>
             </>
+          )}
+          {/* While recording it stays: it is the only way to stop the microphone. */}
+          {(canAddAudio || isRecording) && !track.ipfsUrl && (
+            <button
+              onClick={onRecord}
+              className={`w-6 h-6 shrink-0 flex items-center justify-center rounded transition ${
+                isRecording ? "bg-red-500 animate-pulse" : "bg-zinc-800/90 hover:bg-zinc-700"
+              }`}
+              title={isRecording ? "Stop recording" : "Record"}
+            >
+              <div className={`rounded-full ${isRecording ? "w-2 h-2 bg-white" : "w-2.5 h-2.5 bg-red-400"}`} />
+            </button>
           )}
 
           {isOwner && (
