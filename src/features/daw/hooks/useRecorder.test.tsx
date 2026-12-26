@@ -9,14 +9,25 @@ import { useRecorder } from "./useRecorder";
 class FakeRecorder {
   static isTypeSupported = () => true;
   state = "inactive";
+  static broken = false;
+  static last: FakeRecorder;
   onstop: (() => void) | null = null;
-  constructor(public stream: MediaStream) {}
+  ondataavailable: ((e: { data: Blob }) => void) | null = null;
+  constructor(public stream: MediaStream) {
+    if (FakeRecorder.broken) throw new Error("NotSupportedError");
+    FakeRecorder.last = this;
+  }
   start() {
     this.state = "recording";
   }
   stop() {
     if (this.state === "inactive") throw new Error("InvalidStateError");
+    this.end();
+  }
+  /** What the browser does by itself when the microphone goes away. */
+  end() {
     this.state = "inactive";
+    this.ondataavailable?.({ data: new Blob(["take"]) });
     this.onstop?.();
   }
 }
@@ -37,6 +48,7 @@ describe("useRecorder", () => {
   beforeEach(() => {
     allow = [];
     stops = [];
+    FakeRecorder.broken = false;
     vi.stubGlobal("MediaRecorder", FakeRecorder);
     vi.stubGlobal("navigator", {
       mediaDevices: {
@@ -86,5 +98,44 @@ describe("useRecorder", () => {
       await start;
     });
     expect(stops[0]).toHaveBeenCalled();
+  });
+
+  it("releases the microphone when the browser cannot record", async () => {
+    FakeRecorder.broken = true;
+    await act(async () => {
+      const start = recorder.startRecording();
+      allow[0]();
+      await expect(start).rejects.toThrow("NotSupportedError");
+    });
+    expect(stops[0]).toHaveBeenCalled();
+    expect(recorder.recording).toBe(false);
+  });
+
+  describe("when the microphone went away during a take", () => {
+    beforeEach(async () => {
+      await act(async () => {
+        const start = recorder.startRecording();
+        allow[0]();
+        await start;
+      });
+      act(() => FakeRecorder.last.end());
+    });
+
+    it("still hands over the take on stop", async () => {
+      let blob: Blob | undefined;
+      await act(async () => {
+        void recorder.stopRecording().then((take) => (blob = take.blob));
+      });
+      expect(blob?.size).toBe(4);
+      expect(recorder.recording).toBe(false);
+    });
+
+    it("can still be cancelled", () => {
+      const clear = vi.spyOn(globalThis, "clearInterval");
+      act(() => recorder.cancelRecording());
+      expect(recorder.recording).toBe(false);
+      expect(clear).toHaveBeenCalled();
+      clear.mockRestore();
+    });
   });
 });

@@ -16,6 +16,8 @@ export function useRecorder() {
   const timerRef = useRef<ReturnType<typeof setInterval>>(undefined);
   const startTimeRef = useRef(0);
   const startingRef = useRef(false);
+  /** The recorder stopped by itself, for example because the microphone was unplugged. */
+  const endedRef = useRef(false);
   const unmountedRef = useRef(false);
 
   /** False when nothing started: another start still waits for permission, or the page was left. */
@@ -32,20 +34,29 @@ export function useRecorder() {
       stream.getTracks().forEach((t) => t.stop());
       return false;
     }
-    const mediaRecorder = new MediaRecorder(stream, {
-      mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : "audio/webm",
-    });
+    try {
+      const mediaRecorder = new MediaRecorder(stream, {
+        mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : "audio/webm",
+      });
+      chunksRef.current = [];
+      endedRef.current = false;
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      // Replaced by stopRecording, so this only runs when the take ends by itself.
+      mediaRecorder.onstop = () => {
+        endedRef.current = true;
+      };
+      mediaRecorder.start(100);
+      mediaRecorderRef.current = mediaRecorder;
+    } catch (err) {
+      // This browser cannot record: nothing will stop the microphone later.
+      stream.getTracks().forEach((t) => t.stop());
+      throw err;
+    }
 
-    chunksRef.current = [];
-    mediaRecorderRef.current = mediaRecorder;
-
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data.size > 0) chunksRef.current.push(e.data);
-    };
-
-    mediaRecorder.start(100);
     startTimeRef.current = Date.now();
     setRecording(true);
     setRecordingTime(0);
@@ -63,7 +74,7 @@ export function useRecorder() {
 
       clearInterval(timerRef.current);
 
-      mediaRecorder.onstop = () => {
+      const finish = () => {
         const blob = new Blob(chunksRef.current, { type: "audio/webm" });
         const url = URL.createObjectURL(blob);
         const duration = (Date.now() - startTimeRef.current) / 1000;
@@ -75,16 +86,24 @@ export function useRecorder() {
         resolve({ blob, url, duration });
       };
 
+      // No stop event comes any more for a take that already ended.
+      if (endedRef.current) {
+        endedRef.current = false;
+        finish();
+        return;
+      }
+      mediaRecorder.onstop = finish;
       mediaRecorder.stop();
     });
   }, []);
 
   const cancelRecording = useCallback(() => {
     const mediaRecorder = mediaRecorderRef.current;
-    if (!mediaRecorder || mediaRecorder.state === "inactive") return;
+    if (!mediaRecorder) return;
     clearInterval(timerRef.current);
+    mediaRecorder.onstop = null;
     mediaRecorder.stream.getTracks().forEach((t) => t.stop());
-    mediaRecorder.stop();
+    if (mediaRecorder.state !== "inactive") mediaRecorder.stop();
     setRecording(false);
     setRecordingTime(0);
   }, []);
