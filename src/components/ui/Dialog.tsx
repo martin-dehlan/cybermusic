@@ -36,7 +36,7 @@ export function Dialog({ open, onClose, children, title, dismissible = true }: D
         if (!dismissible && open) ref.current?.showModal();
         else onClose();
       }}
-      className="backdrop:bg-black/60 bg-zinc-900 text-white rounded-xl p-0 max-w-lg w-full border border-zinc-700"
+      className="m-auto backdrop:bg-black/60 bg-zinc-900 text-white rounded-xl p-0 max-w-lg w-full border border-zinc-700"
     >
       <div className="p-6">
         {title && (
