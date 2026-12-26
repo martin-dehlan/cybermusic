@@ -46,6 +46,14 @@ describe("CreateNFT after a mint (#106)", () => {
     expect(onSongUpdated).toHaveBeenCalledExactlyOnceWith(saved);
   });
 
+  it("reports the mint once even when the page passes a new callback on every render", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ ...song, status: "minted" }));
+    vi.stubGlobal("fetch", fetchMock);
+    for (let i = 0; i < 3; i++)
+      await act(async () => root.render(<CreateNFT song={song} tracks={tracks} onSongUpdated={() => {}} />));
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it("does not claim a mint the server did not save", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
     const onSongUpdated = vi.fn();

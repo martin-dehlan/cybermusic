@@ -13,7 +13,7 @@ export function Navbar() {
 
   return (
     <nav className="border-b border-zinc-800 bg-black/80 backdrop-blur-sm sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto px-4 flex items-center justify-between h-16">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 flex items-center justify-between h-16">
         <div className="flex items-center gap-6">
           <Link href="/" className="text-xl font-bold tracking-tight">
             Cybermusic
@@ -44,9 +44,12 @@ export function Navbar() {
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        {/* Tight on phones: bell, network, account and logout have to fit 360 px. The network
+            button stays, because it is where RainbowKit warns about a wrong network. */}
+        <div className="flex items-center gap-1 sm:gap-3">
           <NotificationBell />
           <WalletButton
+            label={isLoggedIn ? "Connect" : "Connect Wallet"}
             showBalance={false}
             chainStatus="icon"
             accountStatus={isLoggedIn ? "avatar" : "full"}
