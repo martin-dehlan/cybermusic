@@ -92,6 +92,19 @@ describe("TrackRow", () => {
     expect(onDropFile).toHaveBeenCalledOnce();
   });
 
+  it("empties the file input, so the same file can be picked again after a cancel (M6.2)", () => {
+    const onUpload = vi.fn();
+    render({ canAddAudio: true, onUpload });
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new File(["x"], "take.wav", { type: "audio/wav" });
+    let value = "take.wav";
+    Object.defineProperty(input, "files", { get: () => (value ? [file] : []) });
+    Object.defineProperty(input, "value", { get: () => value, set: (v: string) => (value = v) });
+    act(() => void input.dispatchEvent(new Event("change", { bubbles: true })));
+    expect(onUpload).toHaveBeenCalledWith(file);
+    expect(value).toBe("");
+  });
+
   it("offers no way to add audio to anyone else, and keeps a dropped file from replacing the page", () => {
     const onDropFile = vi.fn();
     render({ canAddAudio: false, onDropFile });

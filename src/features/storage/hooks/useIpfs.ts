@@ -6,6 +6,9 @@ import { baseMime, uploadProblem, type UploadKind, type UploadResult, type Uploa
 
 export type { UploadResult };
 
+/** The user's storage quota is full: trying again can't help. The message is meant for them. */
+export class StorageFull extends Error {}
+
 function kindFor(mime: string): UploadKind | null {
   if (mime.startsWith("audio/")) return "audio";
   if (mime.startsWith("image/")) return "image";
@@ -37,6 +40,7 @@ export async function uploadToIpfs(input: Blob): Promise<UploadResult> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ kind, mimeType, size: file.size }),
   });
+  if (signRes.status === 413) throw new StorageFull(await errorMessage(signRes, "Storage quota reached."));
   if (!signRes.ok) throw new Error(await errorMessage(signRes, "Could not start upload"));
   const ticket = (await signRes.json()) as UploadTicket;
 

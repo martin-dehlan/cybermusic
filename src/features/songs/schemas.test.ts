@@ -84,13 +84,21 @@ describe("uploadTrackSchema", () => {
     expect(() =>
       uploadTrackSchema.parse({
         ipfsUrl: "https://gateway.pinata.cloud/ipfs/QmAbc",
+        rightsVersion: "2026-12-23.draft",
       })
     ).not.toThrow();
   });
 
+  it("refuses an upload without a rights confirmation (M6.2)", () => {
+    const ipfsUrl = "https://gateway.pinata.cloud/ipfs/QmAbc";
+    expect(() => uploadTrackSchema.parse({ ipfsUrl })).toThrow();
+    expect(() => uploadTrackSchema.parse({ ipfsUrl, rightsVersion: "" })).toThrow();
+    expect(() => uploadTrackSchema.parse({ ipfsUrl, rightsVersion: true })).toThrow();
+  });
+
   it("rejects non-ipfs url", () => {
     expect(() =>
-      uploadTrackSchema.parse({ ipfsUrl: "https://example.com/audio.mp3" })
+      uploadTrackSchema.parse({ ipfsUrl: "https://example.com/audio.mp3", rightsVersion: "v" })
     ).toThrow();
   });
 });

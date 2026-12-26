@@ -30,6 +30,8 @@ export const createTrackSchema = z.object({
 
 export const uploadTrackSchema = z.object({
   ipfsUrl: ipfsUrl,
+  /** The LICENCE_VERSION of the rights confirmation the user ticked (M6.2). No upload without it. */
+  rightsVersion: z.string().min(1).max(50),
 });
 
 export const tracksQuerySchema = z.object({

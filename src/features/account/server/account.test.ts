@@ -193,7 +193,8 @@ describe("deleteAccount", () => {
 describe("exportAccount", () => {
   it("exports the user's own rows and no session ids", async () => {
     const s = await song("ada");
-    await track(s, "ada", "bob", "uploaded", "ipfs://bafybob");
+    const taken = await track(s, "ada", "bob", "uploaded", "ipfs://bafybob");
+    await db.run("UPDATE tracks SET rights_confirmed_at = ?, rights_version = 'v1' WHERE id = ?", NOW, taken);
     const other = await song("bob");
     await track(other, "bob", "ada", "editing");
     await db.run("INSERT INTO comments (song_id, user_id, body) VALUES (?, 'ada', 'nice')", other);
@@ -207,7 +208,7 @@ describe("exportAccount", () => {
     expect(JSON.stringify(data)).not.toContain("sid-1");
     expect(data!.songs.map((x) => x.id)).toEqual([s]);
     expect(data!.tracks).toEqual([
-      expect.objectContaining({ songId: s, createdByYou: true, recordedByYou: false }),
+      expect.objectContaining({ songId: s, createdByYou: true, recordedByYou: false, rightsConfirmedAt: NOW, rightsVersion: "v1" }),
       expect.objectContaining({ songId: other, createdByYou: false, recordedByYou: true }),
     ]);
     expect(data!.comments).toEqual([expect.objectContaining({ body: "nice" })]);

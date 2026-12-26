@@ -2,6 +2,7 @@ import { test, expect, type APIRequestContext } from "@playwright/test";
 import { SEED } from "./global-setup";
 import { sessionHeaders } from "./auth";
 import { uploadAudio, uploadMetadata } from "./upload-helpers";
+import { LICENCE_VERSION } from "../src/lib/licence";
 
 let AUTH: Record<string, string>;
 test.beforeAll(async () => {
@@ -76,7 +77,7 @@ test.describe("Track upload", () => {
     const { url: ipfsUrl } = await uploadAudio(request, AUTH);
     const res = await request.put(`/api/tracks/${track.id}/upload`, {
       headers: AUTH,
-      data: { ipfsUrl },
+      data: { ipfsUrl, rightsVersion: LICENCE_VERSION },
     });
     expect(res.status()).toBe(200);
     const body = (await res.json()) as { status: string; ipfsUrl: string };
@@ -84,12 +85,36 @@ test.describe("Track upload", () => {
     expect(body.ipfsUrl).toBe(ipfsUrl);
   });
 
+  test("refuses an upload without the rights confirmation and stores it with the time (M6.2)", async ({ request }) => {
+    const song = await createSong(request, "Rights song");
+    const track = await createTrack(request, song.id, "Flute");
+    const { url: ipfsUrl } = await uploadAudio(request, AUTH);
+    const put = (data: unknown) => request.put(`/api/tracks/${track.id}/upload`, { headers: AUTH, data });
+    const stored = async () => {
+      const body = (await (await request.get(`/api/songs/${song.id}`)).json()) as {
+        tracks: { ipfsUrl: string | null; rightsConfirmedAt: number | null; rightsVersion: string | null }[];
+      };
+      return body.tracks[0];
+    };
+
+    expect((await put({ ipfsUrl })).status()).toBe(400);
+    expect((await put({ ipfsUrl, rightsVersion: "an-older-wording" })).status()).toBe(409);
+    expect(await stored()).toMatchObject({ ipfsUrl: null, rightsConfirmedAt: null, rightsVersion: null });
+
+    const before = Math.floor(Date.now() / 1000);
+    expect((await put({ ipfsUrl, rightsVersion: LICENCE_VERSION })).status()).toBe(200);
+    const after = await stored();
+    expect(after).toMatchObject({ ipfsUrl, rightsVersion: LICENCE_VERSION });
+    expect(after.rightsConfirmedAt).toBeGreaterThanOrEqual(before);
+    expect(after.rightsConfirmedAt).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+  });
+
   test("rejects an IPFS URL the user did not upload", async ({ request }) => {
     const song = await createSong(request, "Upload foreign cid song");
     const track = await createTrack(request, song.id, "Harp");
     const res = await request.put(`/api/tracks/${track.id}/upload`, {
       headers: AUTH,
-      data: { ipfsUrl: "https://gateway.pinata.cloud/ipfs/QmNotUploadedHere" },
+      data: { ipfsUrl: "https://gateway.pinata.cloud/ipfs/QmNotUploadedHere", rightsVersion: LICENCE_VERSION },
     });
     expect(res.status()).toBe(403);
   });
@@ -112,7 +137,7 @@ test.describe("Track upload", () => {
 
     const res = await request.put(`/api/tracks/${track.id}/upload`, {
       headers: AUTH,
-      data: { ipfsUrl: "https://example.com/song.mp3" },
+      data: { ipfsUrl: "https://example.com/song.mp3", rightsVersion: LICENCE_VERSION },
     });
     expect(res.status()).toBe(400);
   });
@@ -124,7 +149,7 @@ test.describe("Track upload", () => {
     const otherUser = "e2e-other-0000-0000-0000-000000000099";
     const res = await request.put(`/api/tracks/${track.id}/upload`, {
       headers: await sessionHeaders(otherUser, { "content-type": "application/json" }),
-      data: { ipfsUrl: "https://gateway.pinata.cloud/ipfs/QmForbidden" },
+      data: { ipfsUrl: "https://gateway.pinata.cloud/ipfs/QmForbidden", rightsVersion: LICENCE_VERSION },
     });
     expect([401, 403]).toContain(res.status());
   });
