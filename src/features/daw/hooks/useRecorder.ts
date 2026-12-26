@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 
 interface RecorderResult {
   blob: Blob;
@@ -15,9 +15,23 @@ export function useRecorder() {
   const chunksRef = useRef<BlobPart[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval>>(undefined);
   const startTimeRef = useRef(0);
+  const startingRef = useRef(false);
+  const unmountedRef = useRef(false);
 
-  const startRecording = useCallback(async (): Promise<void> => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  /** False when nothing started: another start still waits for permission, or the page was left. */
+  const startRecording = useCallback(async (): Promise<boolean> => {
+    if (startingRef.current) return false;
+    startingRef.current = true;
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } finally {
+      startingRef.current = false;
+    }
+    if (unmountedRef.current) {
+      stream.getTracks().forEach((t) => t.stop());
+      return false;
+    }
     const mediaRecorder = new MediaRecorder(stream, {
       mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
         ? "audio/webm;codecs=opus"
@@ -39,6 +53,7 @@ export function useRecorder() {
     timerRef.current = setInterval(() => {
       setRecordingTime((Date.now() - startTimeRef.current) / 1000);
     }, 100);
+    return true;
   }, []);
 
   const stopRecording = useCallback((): Promise<RecorderResult> => {
@@ -66,13 +81,22 @@ export function useRecorder() {
 
   const cancelRecording = useCallback(() => {
     const mediaRecorder = mediaRecorderRef.current;
-    if (!mediaRecorder) return;
+    if (!mediaRecorder || mediaRecorder.state === "inactive") return;
     clearInterval(timerRef.current);
     mediaRecorder.stream.getTracks().forEach((t) => t.stop());
     mediaRecorder.stop();
     setRecording(false);
     setRecordingTime(0);
   }, []);
+
+  // Leaving the page ends the take: no button is left to stop the microphone.
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      cancelRecording();
+    };
+  }, [cancelRecording]);
 
   return { recording, recordingTime, startRecording, stopRecording, cancelRecording };
 }

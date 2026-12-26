@@ -191,8 +191,8 @@ export function TrackRow({
               </button>
             </>
           )}
-          {/* While recording it stays: it is the only way to stop the microphone. */}
-          {(canAddAudio || isRecording) && !track.ipfsUrl && (
+          {/* While recording it stays, whatever else changes: only this button stops the microphone. */}
+          {(isRecording || (canAddAudio && !track.ipfsUrl)) && (
             <button
               onClick={onRecord}
               disabled={isUploading && !isRecording}

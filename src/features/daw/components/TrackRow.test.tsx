@@ -106,6 +106,8 @@ describe("TrackRow", () => {
     render({ canAddAudio: false, isRecording: true });
     expect(button("Stop recording")).not.toBeNull();
     expect(button("Upload audio")).toBeNull();
+    render({ canAddAudio: true, isRecording: true, track: { ...track, ipfsUrl: "https://example.test/a" } });
+    expect(button("Stop recording")).not.toBeNull();
   });
 
   it("never uploads and records at once: the finished upload would take the stop button away", () => {

@@ -35,7 +35,8 @@ function wav(): Buffer {
 
 /** A song by one user with a Bass track claimed by a second user and a Drums track still open. */
 async function claimedSong(request: APIRequestContext) {
-  const owner = await sessionHeaders(randomUUID(), json);
+  const ownerId = randomUUID();
+  const owner = await sessionHeaders(ownerId, json);
   const claimer = randomUUID();
   const created = await request.post("/api/songs", { headers: owner, data: { name: "Claimed", duration: 30, bpm: 120 } });
   expect(created.status()).toBe(201);
@@ -55,7 +56,7 @@ async function claimedSong(request: APIRequestContext) {
     };
     return Object.fromEntries(tracks.map((t) => [t.id, t.status]));
   };
-  return { songId: song.id, claimer, bass, drums, statuses };
+  return { songId: song.id, owner: ownerId, claimer, bass, drums, statuses };
 }
 
 test("a musician uploads into the track they claimed, and only that track (#102)", async ({
@@ -96,6 +97,72 @@ test("a musician records into the track they claimed (#102)", async ({ page, con
   await page.getByTitle("Stop recording").click();
   await expect(page.getByText("Recording uploaded")).toBeVisible({ timeout: 30_000 });
   expect(await statuses()).toEqual({ [bass]: "uploaded", [drums]: "open" });
+});
+
+test("a take that starts after a file arrived can be stopped and does not replace the file (#102)", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  test.setTimeout(60_000);
+  const { songId, claimer, bass } = await claimedSong(request);
+  await context.addCookies([await sessionCookie(claimer, baseURL!)]);
+  // The browser's permission question stays open until the test answers it.
+  await page.addInitScript(() => {
+    const w = window as unknown as { allowMic: () => void; mic?: MediaStream };
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    const answered = new Promise<void>((resolve) => (w.allowMic = resolve));
+    navigator.mediaDevices.getUserMedia = async (constraints) => {
+      await answered;
+      return (w.mic = await real(constraints));
+    };
+  });
+  await page.goto(`/song/${songId}`);
+  const audioOf = async () => {
+    const { tracks } = (await (await request.get(`/api/songs/${songId}`)).json()) as {
+      tracks: { id: number; ipfsUrl: string | null }[];
+    };
+    return tracks.find((t) => t.id === bass)?.ipfsUrl;
+  };
+
+  await page.getByTitle("Record", { exact: true }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByTitle("Upload audio").click();
+  await (await chooser).setFiles({ name: "bass.wav", mimeType: "audio/wav", buffer: wav() });
+  await expect(page.getByText("Track uploaded successfully")).toBeVisible({ timeout: 30_000 });
+  const uploaded = await audioOf();
+  expect(uploaded).toBeTruthy();
+
+  await page.evaluate(() => (window as unknown as { allowMic: () => void }).allowMic());
+  await page.getByTitle("Stop recording").click();
+  await expect(page.getByText("This track already has audio")).toBeVisible();
+  await expect(page.getByTitle("Stop recording")).toHaveCount(0);
+  expect(
+    await page.evaluate(() => (window as unknown as { mic: MediaStream }).mic.getTracks().map((t) => t.readyState))
+  ).toEqual(["ended"]);
+  expect(await audioOf()).toBe(uploaded);
+});
+
+test("deleting a track during its take releases the microphone", async ({ page, context, request, baseURL }) => {
+  test.setTimeout(60_000);
+  const { songId, owner } = await claimedSong(request);
+  await context.addCookies([await sessionCookie(owner, baseURL!)]);
+  await page.addInitScript(() => {
+    const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (constraints) =>
+      ((window as unknown as { mic: MediaStream }).mic = await real(constraints));
+  });
+  page.on("dialog", (dialog) => void dialog.accept());
+  await page.goto(`/song/${songId}`);
+
+  await page.getByTitle("Record", { exact: true }).first().click();
+  await expect(page.getByTitle("Stop recording")).toBeVisible();
+  await page.getByTitle("Delete track").first().click({ force: true });
+  await expect(page.getByTitle("Drag to reorder")).toHaveCount(1);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { mic: MediaStream }).mic.getTracks().map((t) => t.readyState)))
+    .toEqual(["ended"]);
 });
 
 test("someone who claimed nothing gets no upload or record button", async ({ page, context, request, baseURL }) => {
