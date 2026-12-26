@@ -46,6 +46,8 @@ export default defineConfig({
       GMAIL_REFRESH_TOKEN: "",
       GMAIL_SENDER: "",
       EMAIL_DEV_OUTBOX: E2E_MAIL_OUTBOX,
+      // A made-up address, so no e2e run can name the real contract from .env (e2e/mint-refresh.spec.ts).
+      NEXT_PUBLIC_CONTRACT_ADDRESS: "0x00000000000000000000000000000000000000e2",
     },
   },
 });

@@ -6,12 +6,13 @@ const BASE_SEPOLIA_HEX = "0x14a34"; // 84532
 /**
  * Give the page a minimal EIP-1193 wallet, announced via EIP-6963 like real extension wallets
  * (RainbowKit lists only announced wallets or its own entries, not a bare `window.ethereum`).
- * Signing happens in Node with `account`; the key never reaches the page.
+ * Signing happens in Node with `account`; the key never reaches the page. With `txHash` the wallet
+ * "sends" transactions: it returns that hash and does nothing else, so no chain ever sees one.
  */
-export async function installMockWallet(page: Page, account: PrivateKeyAccount) {
+export async function installMockWallet(page: Page, account: PrivateKeyAccount, opts: { txHash?: string } = {}) {
   await page.exposeFunction("__e2eSign", (message: string) => account.signMessage({ message }));
   await page.addInitScript(
-    ({ address, chainId }) => {
+    ({ address, chainId, txHash }) => {
       const listeners: Record<string, Array<(arg: unknown) => void>> = {};
       let approved = false; // like a real wallet: no accounts until the user approves a connect
       const hexToText = (hex: string) =>
@@ -40,6 +41,9 @@ export async function installMockWallet(page: Page, account: PrivateKeyAccount) 
               const text = data.startsWith("0x") ? hexToText(data) : data;
               return (window as unknown as { __e2eSign: (m: string) => Promise<string> }).__e2eSign(text);
             }
+            case "eth_sendTransaction":
+              if (txHash) return txHash;
+            // falls through: without a hash this wallet cannot send
             default:
               throw Object.assign(new Error(`e2e wallet: ${method} not supported`), { code: 4200 });
           }
@@ -69,6 +73,6 @@ export async function installMockWallet(page: Page, account: PrivateKeyAccount) 
       window.addEventListener("eip6963:requestProvider", announce);
       announce();
     },
-    { address: account.address, chainId: BASE_SEPOLIA_HEX }
+    { address: account.address, chainId: BASE_SEPOLIA_HEX, txHash: opts.txHash }
   );
 }
