@@ -55,7 +55,7 @@ export function AccountData() {
         >
           <p id={hintId} className="text-sm text-zinc-300">
             This deletes your profile, your comments and the songs only you worked on. Songs others
-            contributed to, and minted songs, stay without your name. {IPFS_DELETE_NOTE} You can&apos;t
+            contributed to, and minted songs, stay without your name. Reports you sent stay without your name and text. {IPFS_DELETE_NOTE} You can&apos;t
             undo this.
           </p>
           <div>

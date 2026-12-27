@@ -51,6 +51,18 @@ describe("createReport", () => {
     ]);
   });
 
+  it("stores a track's audio, and takes a new report once it was replaced", async () => {
+    const track = (
+      await db.run("INSERT INTO tracks (song_id, instrument, creator_id, ipfs_url) VALUES (?, 'Bass', 'ada', 'ipfs://one')", songId)
+    ).lastInsertId;
+    const report = { targetType: "track", targetId: track, reason: "copyright" } as const;
+    expect(await createReport(db, "bob", report, NOW)).toBe("created");
+    expect(await createReport(db, "bob", report, NOW)).toBe("already-reported");
+    await db.run("UPDATE tracks SET ipfs_url = 'ipfs://two' WHERE id = ?", track);
+    expect(await createReport(db, "bob", report, NOW)).toBe("created");
+    expect(await db.all("SELECT audio_url FROM reports ORDER BY id")).toEqual([{ audio_url: "ipfs://one" }, { audio_url: "ipfs://two" }]);
+  });
+
   it("limits new reports per user and hour", async () => {
     const report = (targetId: number) => ({ targetType: "song", targetId, reason: "spam" }) as const;
     for (let i = 0; i < REPORTS_PER_HOUR; i++) await createReport(db, "bob", report(await newSong()), NOW + i);

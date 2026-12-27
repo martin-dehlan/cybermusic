@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { Dialog } from "@/components/ui/Dialog";
 import { useToast } from "@/components/ui/Toast";
@@ -30,15 +30,13 @@ interface ReportDialogProps {
 
 /** Report a song, track or comment (M6.3). One per page; the report buttons set its target. */
 export function ReportDialog({ target, onClose }: ReportDialogProps) {
-  const { isLoggedIn, isLoading } = useAuth();
+  const { isLoggedIn } = useAuth();
   return (
     <Dialog open={target !== null} onClose={onClose} title={target ? `Report ${target.type}` : undefined}>
       {/* Mounted per target, so every report starts empty. */}
       {target &&
         (isLoggedIn ? (
           <ReportForm key={`${target.type}-${target.id}`} target={target} onClose={onClose} />
-        ) : isLoading ? (
-          <p className="text-sm text-zinc-400">Checking your sign-in...</p>
         ) : (
           <p className="text-sm text-zinc-300">
             You need an account to send a report.{" "}
@@ -59,6 +57,16 @@ function ReportForm({ target, onClose }: { target: ReportTarget; onClose: () => 
   const [error, setError] = useState<string | null>(null);
   const id = useId();
   const needsDetails = reason === "other";
+  // Closing does not stop a report on its way: its answer then comes as a toast, and must not
+  // close a report opened meanwhile.
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  const fail = (message: string) => (open.current ? setError(message) : toast(message, "error"));
 
   const send = async () => {
     setSending(true);
@@ -70,14 +78,14 @@ function ReportForm({ target, onClose }: { target: ReportTarget; onClose: () => 
         body: JSON.stringify({ targetType: target.type, targetId: target.id, reason, details }),
       });
       if (!res.ok) {
-        setError(ERRORS[res.status] ?? "The report could not be sent. Try again.");
+        fail(ERRORS[res.status] ?? "The report could not be sent. Try again.");
         return;
       }
       const { alreadyReported } = (await res.json()) as { alreadyReported: boolean };
       toast(alreadyReported ? `You already reported this ${target.type}` : "Report sent", alreadyReported ? "info" : "success");
-      onClose();
+      if (open.current) onClose();
     } catch {
-      setError("The report could not be sent. Try again.");
+      fail("The report could not be sent. Try again.");
     } finally {
       setSending(false);
     }

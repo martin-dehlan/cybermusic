@@ -20,7 +20,7 @@ interface CommentsProps {
 }
 
 export function Comments({ songId, onReport }: CommentsProps) {
-  const { isLoggedIn, userId } = useAuth();
+  const { isLoggedIn, isLoading, userId } = useAuth();
   const { toast } = useToast();
   const [comments, setComments] = useState<Comment[]>([]);
   const [body, setBody] = useState("");
@@ -126,7 +126,7 @@ export function Comments({ songId, onReport }: CommentsProps) {
                   <span className="text-[10px] text-zinc-600">
                     {timeAgo(c.createdAt)}
                   </span>
-                  {c.userId !== userId && (
+                  {!isLoading && c.userId !== userId && (
                     <button
                       type="button"
                       onClick={() => onReport(c, displayName(c))}

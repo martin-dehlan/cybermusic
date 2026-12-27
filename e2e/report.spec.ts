@@ -120,6 +120,32 @@ test("song page: a failed report stays open with its text", async ({ page, conte
   await expect(dialog.getByLabel(/^Details/)).toHaveValue("An ad");
 });
 
+test("song page: a late answer does not close the next report", async ({ page, context, request, baseURL }) => {
+  test.setTimeout(60_000);
+  const { songId } = await reportableSong(request);
+  await context.addCookies([await sessionCookie(randomUUID(), baseURL!)]);
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/reports", async (r) => {
+    await answered;
+    await r.fulfill({ status: 201, json: { alreadyReported: false } });
+  });
+  await page.goto(`/song/${songId}`);
+  await page.getByTitle("Report this song").click({ timeout: 30_000 });
+  const song = page.getByRole("dialog", { name: "Report song" });
+  await song.getByLabel("Spam or scam").check();
+  await song.getByRole("button", { name: "Send report" }).click();
+  await expect(song.getByRole("button", { name: "Sending..." })).toBeVisible();
+  await song.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByTitle("Report track").click();
+  const track = page.getByRole("dialog", { name: "Report track" });
+  await track.getByLabel(/^Details/).fill("Half written");
+  answer();
+  await expect(page.getByText("Report sent")).toBeVisible();
+  await expect(track.getByLabel(/^Details/)).toHaveValue("Half written");
+});
+
 test("song page: your own content has no report button; signed out it asks you to sign in", async ({
   page,
   context,

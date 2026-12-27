@@ -5,11 +5,15 @@ import type { CreateReportInput, ReportTargetType } from "../schemas";
 /** New reports per user and hour. Held in the database: the in-memory limiter is per isolate on Workers. */
 export const REPORTS_PER_HOUR = 10;
 
-const TABLES: Record<ReportTargetType, string> = { song: "songs", track: "tracks", comment: "comments" };
+const TARGET_SQL: Record<ReportTargetType, string> = {
+  song: "SELECT '' AS audio_url FROM songs WHERE id = ?",
+  track: "SELECT COALESCE(ipfs_url, '') AS audio_url FROM tracks WHERE id = ?",
+  comment: "SELECT '' AS audio_url FROM comments WHERE id = ?",
+};
 
 /**
  * Store a report. Reporting the same thing again changes nothing and is not an error; it does
- * not count towards the limit either.
+ * not count towards the limit either. A track counts as new once its audio was replaced.
  */
 export async function createReport(
   db: Db,
@@ -17,17 +21,18 @@ export async function createReport(
   { targetType, targetId, reason, details }: CreateReportInput,
   now = Math.floor(Date.now() / 1000)
 ): Promise<"created" | "already-reported"> {
-  const target = await db.first(`SELECT id FROM ${TABLES[targetType]} WHERE id = ?`, targetId);
+  const target = await db.first<{ audio_url: string }>(TARGET_SQL[targetType], targetId);
   if (!target) throw NotFound(`This ${targetType} no longer exists`);
 
   // One statement, so requests at the same time can't all pass the limit.
   const res = await db.run(
-    `INSERT INTO reports (target_type, target_id, reporter_id, reason, details, created_at)
-     SELECT ?, ?, ?, ?, ?, ?
+    `INSERT INTO reports (target_type, target_id, audio_url, reporter_id, reason, details, created_at)
+     SELECT ?, ?, ?, ?, ?, ?, ?
      WHERE (SELECT COUNT(*) FROM reports WHERE reporter_id = ? AND created_at > ?) < ?
-     ON CONFLICT (reporter_id, target_type, target_id) DO NOTHING`,
+     ON CONFLICT (reporter_id, target_type, target_id, audio_url) DO NOTHING`,
     targetType,
     targetId,
+    target.audio_url,
     userId,
     reason,
     details || null,
@@ -39,10 +44,11 @@ export async function createReport(
   if (res.changes > 0) return "created";
 
   const mine = await db.first(
-    "SELECT id FROM reports WHERE reporter_id = ? AND target_type = ? AND target_id = ?",
+    "SELECT id FROM reports WHERE reporter_id = ? AND target_type = ? AND target_id = ? AND audio_url = ?",
     userId,
     targetType,
-    targetId
+    targetId,
+    target.audio_url
   );
   if (mine) return "already-reported";
 

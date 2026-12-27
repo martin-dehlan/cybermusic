@@ -61,7 +61,8 @@ delete go through it. `lib` imports nothing from `features` or `app`.
 
 `POST /api/reports` (M6.3) stores a signed-in user's report of a song, track or comment in
 `reports`: one per user and target (a repeat answers 200 and changes nothing), and at most 10
-new ones per user and hour, counted in D1. A report outlives its target. Deleting the
+new ones per user and hour, counted in D1. A track report keeps the audio URL it was about, so
+replaced audio can be told apart and reported again. A report outlives its target. Deleting the
 reporter's account removes their id and their words from it, not the report.
 
 ## Server bundle and CPU (Workers Free)

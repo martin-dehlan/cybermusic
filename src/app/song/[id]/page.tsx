@@ -30,7 +30,7 @@ type SongWithTracks = Song & { tracks: Track[] };
 export default function SongDetail() {
   const params = useParams();
   const router = useRouter();
-  const { userId } = useAuth();
+  const { userId, isLoading: authLoading } = useAuth();
   const { fetchSong, updateSong } = useApi();
   const { toast } = useToast();
   const [song, setSong] = useState<SongWithTracks | null>(null);
@@ -215,7 +215,7 @@ export default function SongDetail() {
             </svg>
             Remix
           </button>
-          {!isOwner && (
+          {!authLoading && !isOwner && (
             <button
               onClick={() => setReporting({ type: "song", id: songId, label: song.name })}
               className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-sm transition"
@@ -243,8 +243,9 @@ export default function SongDetail() {
         bpm={song.bpm}
         isOwner={isOwner}
         canAddAudio={(track) => mayAddAudio(song, track, userId)}
-        // Only audio can be reported, and not your own.
-        canReport={(track) => !!track.ipfsUrl && (track.editorId ?? track.creatorId) !== userId}
+        // Only audio can be reported, and not your own: usually the claimer's, else the creator's.
+        // The rare creator upload into a claimed track counts as the claimer's here.
+        canReport={(track) => !authLoading && !!track.ipfsUrl && (track.editorId ?? track.creatorId) !== userId}
         onTrackUpdated={handleTrackUpdated}
         onTrackDeleted={handleTrackDeleted}
         onReportTrack={(track) => setReporting({ type: "track", id: track.id, label: `${track.instrument} in ${song.name}` })}
