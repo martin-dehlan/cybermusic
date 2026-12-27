@@ -38,7 +38,7 @@ export function ModerationPage({ notFound }: { /** Shown to everyone who is not 
   }
   return (
     <div className="w-full max-w-4xl mx-auto px-4 py-8">
-      {/* Until the API has said "admin", nothing here names the page. */}
+      {/* Shown once the API has said "admin"; until then only placeholders. */}
       {access === "ok" && (
         <>
           <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold mb-6 focus:outline-none">

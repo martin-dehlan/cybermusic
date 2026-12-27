@@ -8,6 +8,7 @@ import type { ModerateInput, ReportTargetType } from "../schemas";
 import { listLog, listQueue, listTakedowns, LOG_PAGE, QUEUE_PAGE, REPORTS_SHOWN } from "./lists";
 import { moderate } from "./moderate";
 import { createReport } from "./reports";
+import { loadTargets } from "./targets";
 
 const NOW = 1_800_000_000;
 const url = (cid: string) => `https://gateway.pinata.cloud/ipfs/${cid}`;
@@ -59,7 +60,21 @@ beforeEach(async () => {
 const idOf = (type: ReportTargetType) => ({ song: songId, track: trackId, comment: commentId })[type];
 const report = (type: ReportTargetType, by = "cy") =>
   createReport(db, by, { targetType: type, targetId: idOf(type), reason: "spam", details: `about the ${type}` }, NOW);
-const decide = (input: ModerateInput, by = "root") => moderate(db, pinata, by, input, NOW + 10);
+type Files = { files?: string };
+/** Decides like the page: with the files as they are now, unless the test says what the admin saw. */
+const decide = async (input: ModerateInput | (Omit<Extract<ModerateInput, { action: "delete_files" }>, "files"> & Files), by = "root") => {
+  const ref = { type: input.targetType, id: input.targetId };
+  const { files } = (await loadTargets(db, [ref]))(ref);
+  return moderate(db, pinata, by, { files, ...input } as ModerateInput, NOW + 10);
+};
+/** Something else happens after the target was read and before the decision is written. */
+const inBetween = (sql: string, ...params: unknown[]) => {
+  const batch = db.batch.bind(db);
+  vi.spyOn(db, "batch").mockImplementationOnce(async (statements) => {
+    await db.run(sql, ...params);
+    return batch(statements);
+  });
+};
 const takedown = (type: ReportTargetType, deleteFiles = false): ModerateInput => ({
   action: "takedown",
   targetType: type,
@@ -85,7 +100,7 @@ describe("a user who is not an admin gets nothing", () => {
   it("no decision goes through, and nothing of the batch stays", async () => {
     await report("song");
     await decide(takedown("comment"));
-    const inputs: ModerateInput[] = [
+    const inputs: Parameters<typeof decide>[0][] = [
       takedown("song", true),
       { action: "dismiss", ...at("song"), lastReportId: 99 },
       { action: "restore", ...at("comment") },
@@ -126,6 +141,13 @@ describe("the database rules hold without the app's code", () => {
     await expect(db.run("UPDATE moderation_actions SET note = 'x', admin_id = NULL")).rejects.toThrow("the log cannot be changed");
     await expect(db.run("UPDATE moderation_actions SET admin_id = 'cy'")).rejects.toThrow("the log cannot be changed");
     await expect(db.run("DELETE FROM moderation_actions")).rejects.toThrow("the log cannot be changed");
+    // Not while the admin's account exists.
+    await expect(db.run("UPDATE moderation_actions SET admin_id = NULL")).rejects.toThrow("the log cannot be changed");
+    // REPLACE fires no delete trigger.
+    await expect(
+      db.run("INSERT OR REPLACE INTO moderation_actions (id, action, target_type, target_id, admin_id) SELECT id, 'dismiss', 'song', 1, 'root' FROM moderation_actions")
+    ).rejects.toThrow("the log cannot be changed");
+    expect(await logged()).toEqual(["takedown"]);
   });
 
   it("takedowns cannot be written around the log", async () => {
@@ -210,7 +232,7 @@ describe("files", () => {
     expect(await decide(takedown("song", true))).toEqual({ files: { deleted: 3, keptInUse: 0, failed: 0 } });
     expect(deleteFile.mock.calls.flat().sort()).toEqual(["file-bafybass", "file-bafycover", "file-bafymix"]);
     expect(await count("uploads")).toBe(0);
-    expect((await notes("ada"))[0]).toMatchObject({ message: expect.stringMatching(/Its files were deleted\.$/) });
+    expect((await notes("ada"))[0]).toMatchObject({ message: expect.stringMatching(/Its files were removed from the song\.$/) });
     expect(await logged()).toEqual(["takedown", "delete_files"]);
   });
 
@@ -221,6 +243,29 @@ describe("files", () => {
     expect(deleteFile.mock.calls).toEqual([["file-bafybass"]]);
     await decide({ action: "restore", ...at("track") });
     expect(await row()).toEqual({ status: "open", editor_id: null, ipfs_url: null, rights_version: null });
+  });
+
+  it.each(["track", "song"] as const)("new audio on a %s is never deleted unheard", async (type) => {
+    const replace = `UPDATE ${type}s SET ipfs_url = ?`;
+    const before = (await loadTargets(db, [{ type, id: idOf(type) }]))({ type, id: idOf(type) }).files;
+    // Between the read and the write: the whole decision is undone.
+    inBetween(replace, url("bafynew"));
+    await expect(decide(takedown(type, true))).rejects.toMatchObject({ status: 409 });
+    // Since the admin opened the page.
+    await expect(decide({ ...takedown(type, true), files: before } as ModerateInput)).rejects.toMatchObject({ status: 409 });
+    expect(await logged()).toEqual([]);
+    expect(await notes("ada")).toEqual([]);
+    expect(await notes("bob")).toEqual([]);
+    expect(await db.first(`SELECT ipfs_url FROM ${type}s`)).toEqual({ ipfs_url: url("bafynew") });
+    expect(deleteFile).not.toHaveBeenCalled();
+  });
+
+  it("a mint that starts in between keeps the files, and nobody is told otherwise", async () => {
+    inBetween("UPDATE songs SET meta_url = 'ipfs://bafymeta', status = 'meta'");
+    await expect(decide(takedown("song", true))).rejects.toMatchObject({ status: 409 });
+    expect(await logged()).toEqual([]);
+    expect(await notes("ada")).toEqual([]);
+    expect(deleteFile).not.toHaveBeenCalled();
   });
 
   it("a file another song uses stays", async () => {
@@ -269,6 +314,21 @@ describe("restore and dismiss", () => {
     await expect(decide({ action: "restore", ...at("song") })).rejects.toMatchObject({ status: 409 });
     await decide(takedown("song"));
     expect(await count("visible_songs")).toBe(0);
+  });
+
+  it("restoring a song leaves a track that is down on its own as it is", async () => {
+    await decide(takedown("track", true));
+    await decide(takedown("song"));
+    await decide({ action: "restore", ...at("song") });
+    expect(await db.first("SELECT status, editor_id, rights_version FROM tracks")).toEqual({ status: "uploaded", editor_id: "bob", rights_version: "v1" });
+    expect((await listTakedowns(db, "root")).items).toMatchObject([{ target: { type: "track", uploaderName: "Bob" } }]);
+  });
+
+  it("does not say \"visible again\" while the song is still down", async () => {
+    await decide(takedown("track"));
+    await decide(takedown("song"));
+    await decide({ action: "restore", ...at("track") });
+    expect((await notes("bob"))[1]).toMatchObject({ message: 'Your Bass track on "Night drive" is no longer taken down, but the song still is.', song_id: null });
   });
 
   it("dismiss closes the reports the admin saw, not a later one", async () => {

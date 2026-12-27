@@ -5,7 +5,7 @@ import type { PinataClient } from "@/features/storage/server/pinata";
 import { cidsOf, releaseCids } from "@/features/storage/server/unpin";
 import { REPORT_REASONS, type ModerateInput, type ModerateResult, type ModerationAction, type ReportReason } from "../schemas";
 import { splitCids } from "./lists";
-import { loadTargets, type LoadedTarget } from "./targets";
+import { FILES_SQL, loadTargets, type LoadedTarget } from "./targets";
 
 /**
  * One admin decision (M6.4): log it, hide or show the content, clear its files, close its
@@ -28,12 +28,13 @@ export async function moderate(
 
   const deleteFiles = input.action === "delete_files" || (input.action === "takedown" && input.deleteFiles);
   if (deleteFiles && target.filesLocked) throw Conflict("The song may be minted, so its files stay");
+  if (deleteFiles && target.type !== "comment" && input.files !== target.files) throw FilesChanged();
 
   const at = [ref.type, ref.id];
-  const log = (action: ModerationAction, reason: string | null, cids: string | null): BatchStatement => ({
-    sql: `INSERT INTO moderation_actions (action, target_type, target_id, admin_id, reason, note, cids, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    params: [action, ...at, adminId, reason, input.note || null, cids, now],
+  const log = (action: ModerationAction, reason: string | null): BatchStatement => ({
+    sql: `INSERT INTO moderation_actions (action, target_type, target_id, admin_id, reason, note, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    params: [action, ...at, adminId, reason, input.note || null, now],
   });
   const batch: BatchStatement[] = [];
 
@@ -46,11 +47,11 @@ export async function moderate(
       params: [...at, adminId, input.note || null, now, ...at, input.lastReportId],
     });
   }
-  if (input.action === "restore") batch.push(log("restore", null, null), ...reopenEmptyTracks(target));
-  if (input.action === "takedown") batch.push(log("takedown", input.reason, null));
+  if (input.action === "restore") batch.push(log("restore", null), ...reopenEmptyTracks(target));
+  if (input.action === "takedown") batch.push(log("takedown", input.reason));
   // The files of an earlier try too: their URLs are cleared, so only the log still knows them.
   const cids = deleteFiles ? [...new Set([...cidsOf(target.urls), ...(await loggedCids(db, at))])] : [];
-  if (deleteFiles) batch.push(log("delete_files", null, cids.join(" ") || null), ...clearFiles(target));
+  if (deleteFiles) batch.push(logDeletion(target, adminId, input.note, cids, now), ...clearFiles(target));
 
   if (input.action === "takedown" || input.action === "dismiss") {
     batch.push({
@@ -92,8 +93,25 @@ async function loggedCids(db: Db, at: unknown[]): Promise<string[]> {
   return rows.flatMap((r) => splitCids(r.cids));
 }
 
-/** SQL twin of mayBeMinted(): the mint may have started since the target was read. */
-const NOT_MINTED = "meta_url IS NULL AND status NOT IN ('meta', 'minted')";
+/**
+ * Log the deletion, but only if the files are still the ones the admin saw and no mint may have
+ * started since they were read. Otherwise the action is one the table's CHECK refuses, which undoes
+ * the whole batch: a new take is never deleted unheard, and the log never says what did not happen.
+ */
+function logDeletion(target: LoadedTarget, adminId: string, note: string | undefined, cids: string[], now: number): BatchStatement {
+  // The second half is the SQL twin of mayBeMinted().
+  const same = (files: string) => `${files} = ? AND s.meta_url IS NULL AND s.status NOT IN ('meta', 'minted')`;
+  const unchanged = {
+    song: `EXISTS (SELECT 1 FROM songs s WHERE s.id = ? AND ${same(FILES_SQL.song)})`,
+    track: `EXISTS (SELECT 1 FROM tracks t JOIN songs s ON s.id = t.song_id WHERE t.id = ? AND ${same(FILES_SQL.track)})`,
+    comment: "EXISTS (SELECT 1 FROM comments WHERE id = ? AND ? = '')", // has no files
+  }[target.type];
+  return {
+    sql: `INSERT INTO moderation_actions (action, target_type, target_id, admin_id, note, cids, created_at)
+          VALUES (CASE WHEN ${unchanged} THEN 'delete_files' ELSE 'files changed' END, ?, ?, ?, ?, ?, ?)`,
+    params: [target.id, target.files, target.type, target.id, adminId, note || null, cids.join(" ") || null, now],
+  };
+}
 
 /**
  * Drop every reference to the target's files. A track keeps who recorded it and the rights
@@ -101,30 +119,24 @@ const NOT_MINTED = "meta_url IS NULL AND status NOT IN ('meta', 'minted')";
  */
 function clearFiles(target: LoadedTarget): BatchStatement[] {
   if (target.type === "comment") return [];
-  if (target.type === "track") {
-    return [
-      {
-        sql: `UPDATE tracks SET ipfs_url = NULL WHERE id = ? AND song_id IN (SELECT id FROM songs WHERE ${NOT_MINTED})`,
-        params: [target.id],
-      },
-    ];
-  }
+  if (target.type === "track") return [{ sql: "UPDATE tracks SET ipfs_url = NULL WHERE id = ?", params: [target.id] }];
   return [
-    {
-      sql: `UPDATE tracks SET ipfs_url = NULL WHERE song_id = ? AND song_id IN (SELECT id FROM songs WHERE ${NOT_MINTED})`,
-      params: [target.id],
-    },
-    { sql: `UPDATE songs SET ipfs_url = NULL, image = ? WHERE id = ? AND ${NOT_MINTED}`, params: [COVER_IMAGES[0], target.id] },
+    { sql: "UPDATE tracks SET ipfs_url = NULL WHERE song_id = ?", params: [target.id] },
+    { sql: "UPDATE songs SET ipfs_url = NULL, image = ? WHERE id = ?", params: [COVER_IMAGES[0], target.id] },
   ];
 }
 
-/** A restored track whose audio was deleted is an open track again, not an "uploaded" one without sound. */
+/**
+ * A restored track whose audio was deleted is an open track again, not an "uploaded" one without
+ * sound. Tracks of a restored song that are down on their own stay as they are.
+ */
 function reopenEmptyTracks(target: LoadedTarget): BatchStatement[] {
   if (target.type === "comment") return [];
   return [
     {
       sql: `UPDATE tracks SET status = 'open', editor_id = NULL, rights_confirmed_at = NULL, rights_version = NULL
-            WHERE ${target.type === "song" ? "song_id" : "id"} = ? AND status = 'uploaded' AND ipfs_url IS NULL`,
+            WHERE ${target.type === "song" ? "song_id" : "id"} = ? AND status = 'uploaded' AND ipfs_url IS NULL
+              AND NOT EXISTS (SELECT 1 FROM takedowns d WHERE d.target_type = 'track' AND d.target_id = tracks.id)`,
       params: [target.id],
     },
   ];
@@ -137,11 +149,17 @@ function uploaderMessage(target: LoadedTarget, input: ModerateInput): string | n
     track: `Your ${target.label} track on "${target.songName}"`,
     comment: `Your comment on "${target.songName}"`,
   }[target.type];
-  if (input.action === "restore") return `${what} is visible again.`;
+  if (input.action === "restore") {
+    return target.songIsDown && target.type !== "song"
+      ? `${what} is no longer taken down, but the song still is.`
+      : `${what} is visible again.`;
+  }
   if (input.action !== "takedown") return null;
   const why = input.reason === "other" ? "" : ` Reason: ${REPORT_REASONS[input.reason as ReportReason]}.`;
-  return `${what} was taken down.${why}${input.deleteFiles ? " Its files were deleted." : ""}`;
+  return `${what} was taken down.${why}${input.deleteFiles ? ` Its files were removed from the ${target.type}.` : ""}`;
 }
+
+const FilesChanged = () => Conflict("Its files changed in the meantime");
 
 /** The database's own refusals (RAISE in the triggers) as API errors. */
 function refusal(err: unknown): unknown {
@@ -149,5 +167,6 @@ function refusal(err: unknown): unknown {
   if (text.includes("moderation: admins only")) return Forbidden("Admins only");
   if (text.includes("moderation: already taken down")) return Conflict("Already taken down");
   if (text.includes("moderation: not taken down")) return Conflict("Not taken down");
+  if (text.includes("CHECK constraint failed")) return FilesChanged(); // logDeletion()
   return err;
 }

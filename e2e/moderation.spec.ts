@@ -83,7 +83,7 @@ test("taken-down content is gone from every public route, for its owner too", as
   await decide({ action: "takedown", targetType: "comment", targetId: commentId, reason: "spam" });
   expect(await ids(`/api/songs/${songId}/comments`)).toEqual([]);
 
-  expect(await decide({ action: "takedown", targetType: "track", targetId: trackId, reason: "copyright", deleteFiles: true })).toEqual({
+  expect(await decide({ action: "takedown", targetType: "track", targetId: trackId, reason: "copyright", deleteFiles: true, files: ipfsUrl })).toEqual({
     files: { deleted: 1, keptInUse: 0, failed: 0 },
   });
   expect((await request.get(ipfsUrl)).status()).toBe(404);
@@ -172,7 +172,7 @@ test("admin page: dismiss, take down with files, restore, log", async ({ page, c
   const song = (await (await request.get(`/api/songs/${songId}`)).json()) as { tracks: { id: number }[] };
   expect(song.tracks.map((t) => t.id)).not.toContain(trackId);
   const told = (await (await request.get("/api/notifications", { headers: owner })).json()) as { message: string }[];
-  expect(told[0].message).toMatch(/^Your Bass track on ".+" was taken down\. Reason: .+ Its files were deleted\.$/);
+  expect(told[0].message).toMatch(/^Your Bass track on ".+" was taken down\. Reason: .+ Its files were removed from the track\.$/);
 
   await page.getByRole("button", { name: "Taken down" }).click();
   await expect(track.getByText("We host none of its files.")).toBeVisible();
@@ -202,7 +202,7 @@ test("admin page: a failed decision stays open, a failed list can be retried", a
   await context.addCookies([await sessionCookie(id, baseURL!)]);
   const target = {
     type: "song", id: 1, exists: true, label: "Loop", songId: 1, songName: "Loop", uploaderName: null,
-    audioUrl: "https://gateway.pinata.cloud/ipfs/bafye2e", mayBeInMix: false, isDown: false, songIsDown: false, filesLocked: true,
+    audioUrl: "https://gateway.pinata.cloud/ipfs/bafye2e", mayBeInMix: false, isDown: false, songIsDown: false, filesLocked: true, files: "",
   };
   const reports = [{ id: 7, reason: "spam", details: null, createdAt: 1_800_000_000, audioReplaced: false }];
   // One second of silence, 8 kHz mono.

@@ -82,10 +82,12 @@ function DecisionForm({ decision, onClose, onDone }: { decision: Decision; onClo
     const at = { targetType: target.type, targetId: target.id, note };
     const input: ModerateInput =
       action === "takedown"
-        ? { action, ...at, reason, deleteFiles }
+        ? { action, ...at, reason, deleteFiles, files: target.files }
         : action === "dismiss"
           ? { action, ...at, lastReportId: decision.lastReportId ?? 0 }
-          : { action, ...at };
+          : action === "delete_files"
+            ? { action, ...at, files: target.files }
+            : { action, ...at };
     const result = await sendDecision(input);
     setSending(false);
     if ("status" in result) {
@@ -189,6 +191,8 @@ function DecisionForm({ decision, onClose, onDone }: { decision: Decision; onClo
 function explain(action: ModerationAction, target: ModerationTarget): string {
   if (action === "dismiss") return "The reports are closed and nothing else changes. Nobody is told.";
   if (action === "delete_files") return `Its files are removed from our storage. You can't undo this. ${IPFS_DELETE_NOTE}`;
+  if (action === "restore" && target.songIsDown && target.type !== "song")
+    return `The takedown of this ${target.type} ends, but its song is still down, so it stays hidden. The uploader is told.`;
   if (action === "restore")
     return `Everyone can see this ${target.type} again, and the uploader is told. Files that were deleted do not come back.`;
   const mix = target.mayBeInMix ? " The song's mix may still contain it: listen to it too." : "";

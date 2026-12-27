@@ -27,7 +27,7 @@ interface Row {
   uploader_id: string;
   uploader_name: string | null;
   audio_url: string | null;
-  urls: string | null;
+  files: string;
   is_down: number;
   song_is_down: number;
 }
@@ -37,19 +37,25 @@ const down = (type: ReportTargetType, id: string) =>
 const SONG_COLUMNS = `s.id AS song_id, s.name AS song_name, s.status AS song_status, s.meta_url AS song_meta_url,
   s.ipfs_url AS song_mix, u.id AS uploader_id, u.name AS uploader_name, ${down("song", "s.id")} AS song_is_down`;
 
+/** All file URLs of a song `s` or a track `t`, separated by spaces. */
+export const FILES_SQL = {
+  song: `COALESCE(s.ipfs_url, '') || ' ' || s.image || ' ' ||
+         COALESCE((SELECT group_concat(t.ipfs_url, ' ') FROM tracks t WHERE t.song_id = s.id), '')`,
+  track: "COALESCE(t.ipfs_url, '')",
+};
+
 // Ids come as one JSON array: D1 allows 100 bound parameters per statement.
 const SQL: Record<ReportTargetType, string> = {
   song: `SELECT s.id, s.name AS label, ${SONG_COLUMNS}, s.ipfs_url AS audio_url, ${down("song", "s.id")} AS is_down,
-           COALESCE(s.ipfs_url, '') || ' ' || s.image || ' ' ||
-             COALESCE((SELECT group_concat(t.ipfs_url, ' ') FROM tracks t WHERE t.song_id = s.id), '') AS urls
+           ${FILES_SQL.song} AS files
          FROM songs s JOIN users u ON u.id = s.creator_id
          WHERE s.id IN (SELECT value FROM json_each(?))`,
   // The uploader is who recorded it: the editor who claimed the track, else its creator.
   track: `SELECT t.id, t.instrument AS label, ${SONG_COLUMNS}, t.ipfs_url AS audio_url, ${down("track", "t.id")} AS is_down,
-            t.ipfs_url AS urls
+            ${FILES_SQL.track} AS files
           FROM tracks t JOIN songs s ON s.id = t.song_id JOIN users u ON u.id = COALESCE(t.editor_id, t.creator_id)
           WHERE t.id IN (SELECT value FROM json_each(?))`,
-  comment: `SELECT c.id, c.body AS label, ${SONG_COLUMNS}, NULL AS audio_url, ${down("comment", "c.id")} AS is_down, NULL AS urls
+  comment: `SELECT c.id, c.body AS label, ${SONG_COLUMNS}, NULL AS audio_url, ${down("comment", "c.id")} AS is_down, '' AS files
             FROM comments c JOIN songs s ON s.id = c.song_id JOIN users u ON u.id = c.user_id
             WHERE c.id IN (SELECT value FROM json_each(?))`,
 };
@@ -77,7 +83,8 @@ export async function loadTargets(db: Db, refs: TargetRef[]): Promise<(ref: Targ
         isDown: r.is_down === 1,
         songIsDown: r.song_is_down === 1,
         filesLocked: mayBeMinted(r.song_status, r.song_meta_url),
-        urls: (r.urls ?? "").split(" ").filter(Boolean),
+        files: r.files,
+        urls: r.files.split(" ").filter(Boolean),
       });
     }
   }
@@ -95,11 +102,12 @@ export async function loadTargets(db: Db, refs: TargetRef[]): Promise<(ref: Targ
       isDown: false,
       songIsDown: false,
       filesLocked: false,
+      files: "",
       urls: [],
     };
 }
 
-/** What the admin page gets: no user id, no list of files. */
+/** What the admin page gets: no user id. */
 export function publicTarget(t: LoadedTarget): ModerationTarget {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out on purpose
   const { uploaderId: _uploaderId, urls: _urls, ...rest } = t;

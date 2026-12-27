@@ -35,12 +35,14 @@ export type CreateReportInput = z.infer<typeof createReportSchema>;
 export const MODERATION_NOTE_MAX = 500;
 const target = { targetType: z.enum(REPORT_TARGETS), targetId: z.number().int().positive() };
 const note = z.string().trim().max(MODERATION_NOTE_MAX).optional();
+/** `files` of the target as the admin saw it: only those are deleted, or nothing is (409). */
+const files = z.string().max(100_000);
 
 export const moderateSchema = z.discriminatedUnion("action", [
   /** Hide it for everyone. `reason` is told to the uploader, `note` stays in the log. */
-  z.object({ action: z.literal("takedown"), ...target, reason: z.enum(reasons), note, deleteFiles: z.boolean().default(false) }),
+  z.object({ action: z.literal("takedown"), ...target, reason: z.enum(reasons), note, deleteFiles: z.boolean().default(false), files: files.optional() }),
   /** Also delete the files of something that is down. */
-  z.object({ action: z.literal("delete_files"), ...target, note }),
+  z.object({ action: z.literal("delete_files"), ...target, files, note }),
   z.object({ action: z.literal("restore"), ...target, note }),
   /** Close the reports up to the last one the admin saw; a later one stays open. */
   z.object({ action: z.literal("dismiss"), ...target, lastReportId: z.number().int().positive(), note }),
@@ -77,6 +79,8 @@ export interface ModerationTarget {
   songIsDown: boolean;
   /** The song may be minted (#104): its files are never deleted. */
   filesLocked: boolean;
+  /** Its file URLs, to send back with a decision to delete them. */
+  files: string;
 }
 
 export interface ReportEntry {

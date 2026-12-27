@@ -16,7 +16,7 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
   const db = await getDb();
 
   const claimResult = await db.run(
-    "UPDATE tracks SET editor_id = ?, status = 'editing' WHERE id = ? AND status = 'open' AND id IN (SELECT id FROM visible_tracks)",
+    "UPDATE tracks SET editor_id = ?, status = 'editing' WHERE id = ? AND status = 'open' AND EXISTS (SELECT 1 FROM visible_tracks v WHERE v.id = tracks.id)",
     userId,
     id
   );

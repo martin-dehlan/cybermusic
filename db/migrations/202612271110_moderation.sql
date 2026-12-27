@@ -39,6 +39,14 @@ BEGIN
   SELECT RAISE(ABORT, 'moderation: admins only');
 END;
 
+-- INSERT OR REPLACE would swap an entry without firing the delete trigger below.
+CREATE TRIGGER IF NOT EXISTS moderation_actions_no_replace
+BEFORE INSERT ON moderation_actions
+WHEN EXISTS (SELECT 1 FROM moderation_actions WHERE id = NEW.id)
+BEGIN
+  SELECT RAISE(ABORT, 'moderation: the log cannot be changed');
+END;
+
 CREATE TRIGGER IF NOT EXISTS moderation_actions_not_twice
 BEFORE INSERT ON moderation_actions
 WHEN NEW.action = 'takedown'
@@ -59,6 +67,7 @@ END;
 CREATE TRIGGER IF NOT EXISTS moderation_actions_no_update
 BEFORE UPDATE ON moderation_actions
 WHEN NEW.admin_id IS NOT NULL
+  OR EXISTS (SELECT 1 FROM users WHERE id = OLD.admin_id)
   OR NEW.id IS NOT OLD.id
   OR NEW.action IS NOT OLD.action
   OR NEW.target_type IS NOT OLD.target_type

@@ -87,7 +87,8 @@ leaves their entries without an id.
 
 **Public code reads `visible_songs`, `visible_tracks` and `visible_comments`, never the tables**,
 or taken-down content shows up again. `src/features/moderation/visible.test.ts` fails on a query
-in `src/app` that does.
+in `src/app` that does. Known gap: a fork copies the name and cover and records no parent, so it
+stays up when the original is taken down.
 
 ## Server bundle and CPU (Workers Free)
 
