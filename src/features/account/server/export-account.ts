@@ -35,7 +35,7 @@ export async function exportAccount(db: Db, userId: string) {
       userId
     ),
     db.all(
-      "SELECT target_type, target_id, reason, details, created_at FROM reports WHERE reporter_id = ? ORDER BY created_at",
+      "SELECT target_type, target_id, audio_url, reason, details, created_at FROM reports WHERE reporter_id = ? ORDER BY created_at",
       userId
     ),
   ]);
