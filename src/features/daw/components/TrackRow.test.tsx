@@ -45,6 +45,7 @@ describe("TrackRow", () => {
           solo={false}
           isOwner={false}
           canAddAudio={false}
+          canReport={false}
           isDimmed={false}
           isDragOver={false}
           isUploading={false}
@@ -60,6 +61,7 @@ describe("TrackRow", () => {
           onUpload={noop}
           onRecord={noop}
           onDelete={noop}
+          onReport={noop}
           onDragStart={noop}
           onDragOver={noop}
           onDragEnd={noop}
@@ -113,6 +115,15 @@ describe("TrackRow", () => {
     expect(container.textContent).not.toContain("Drop audio");
     expect(dropAudio().defaultPrevented).toBe(true);
     expect(onDropFile).not.toHaveBeenCalled();
+  });
+
+  it("offers a report button only where the page allows it (M6.3)", () => {
+    const onReport = vi.fn();
+    render({ onReport });
+    expect(button("Report track")).toBeNull();
+    render({ canReport: true, onReport });
+    act(() => (button("Report track") as HTMLButtonElement).click());
+    expect(onReport).toHaveBeenCalledOnce();
   });
 
   it("keeps the stop button while recording, even once the song no longer takes audio", () => {

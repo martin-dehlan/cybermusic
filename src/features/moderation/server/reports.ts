@@ -1,0 +1,55 @@
+import type { Db } from "@/lib/db";
+import { NotFound, TooMany } from "@/lib/api-error";
+import type { CreateReportInput, ReportTargetType } from "../schemas";
+
+/** New reports per user and hour. Held in the database: the in-memory limiter is per isolate on Workers. */
+export const REPORTS_PER_HOUR = 10;
+
+const TABLES: Record<ReportTargetType, string> = { song: "songs", track: "tracks", comment: "comments" };
+
+/**
+ * Store a report. Reporting the same thing again changes nothing and is not an error; it does
+ * not count towards the limit either.
+ */
+export async function createReport(
+  db: Db,
+  userId: string,
+  { targetType, targetId, reason, details }: CreateReportInput,
+  now = Math.floor(Date.now() / 1000)
+): Promise<"created" | "already-reported"> {
+  const target = await db.first(`SELECT id FROM ${TABLES[targetType]} WHERE id = ?`, targetId);
+  if (!target) throw NotFound(`This ${targetType} no longer exists`);
+
+  // One statement, so requests at the same time can't all pass the limit.
+  const res = await db.run(
+    `INSERT INTO reports (target_type, target_id, reporter_id, reason, details, created_at)
+     SELECT ?, ?, ?, ?, ?, ?
+     WHERE (SELECT COUNT(*) FROM reports WHERE reporter_id = ? AND created_at > ?) < ?
+     ON CONFLICT (reporter_id, target_type, target_id) DO NOTHING`,
+    targetType,
+    targetId,
+    userId,
+    reason,
+    details || null,
+    now,
+    userId,
+    now - 3600,
+    REPORTS_PER_HOUR
+  );
+  if (res.changes > 0) return "created";
+
+  const mine = await db.first(
+    "SELECT id FROM reports WHERE reporter_id = ? AND target_type = ? AND target_id = ?",
+    userId,
+    targetType,
+    targetId
+  );
+  if (mine) return "already-reported";
+
+  const oldest = await db.first<{ at: number | null }>(
+    "SELECT MIN(created_at) AS at FROM reports WHERE reporter_id = ? AND created_at > ?",
+    userId,
+    now - 3600
+  );
+  throw TooMany("Too many reports", Math.max(1, (oldest?.at ?? now) + 3600 - now));
+}

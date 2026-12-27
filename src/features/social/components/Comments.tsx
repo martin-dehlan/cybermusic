@@ -15,10 +15,12 @@ interface Comment {
 
 interface CommentsProps {
   songId: number;
+  /** The user wants to report someone else's comment (M6.3). */
+  onReport: (comment: { id: number; body: string }, author: string) => void;
 }
 
-export function Comments({ songId }: CommentsProps) {
-  const { isLoggedIn } = useAuth();
+export function Comments({ songId, onReport }: CommentsProps) {
+  const { isLoggedIn, userId } = useAuth();
   const { toast } = useToast();
   const [comments, setComments] = useState<Comment[]>([]);
   const [body, setBody] = useState("");
@@ -124,6 +126,16 @@ export function Comments({ songId }: CommentsProps) {
                   <span className="text-[10px] text-zinc-600">
                     {timeAgo(c.createdAt)}
                   </span>
+                  {c.userId !== userId && (
+                    <button
+                      type="button"
+                      onClick={() => onReport(c, displayName(c))}
+                      aria-label={`Report comment by ${displayName(c)}`}
+                      className="min-h-6 px-1 text-xs text-zinc-400 hover:text-white transition"
+                    >
+                      Report
+                    </button>
+                  )}
                 </div>
                 <p className="text-sm text-zinc-400 mt-0.5 break-words">
                   {c.body}

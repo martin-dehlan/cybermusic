@@ -33,7 +33,7 @@ export function AccountData() {
         >
           Download your data
         </a>
-        <p className="text-xs text-zinc-400 mt-1">Your profile, songs, tracks, comments and uploads as a JSON file.</p>
+        <p className="text-xs text-zinc-400 mt-1">Your profile, songs, tracks, comments, uploads and reports as a JSON file.</p>
       </div>
 
       {!confirming ? (

@@ -109,6 +109,19 @@ describe("deleteAccount", () => {
     expect(left.map((r) => r.email)).toEqual(["bob@example.com"]);
   });
 
+  it("keeps the reports the user sent, without their id and words", async () => {
+    const insert = "INSERT INTO reports (target_type, target_id, reporter_id, reason, details) VALUES ('song', ?, ?, 'other', 'my words')";
+    await db.run(insert, 1, "ada");
+    await db.run(insert, 2, "ada");
+    await db.run(insert, 1, "bob");
+    await deleteAccount(db, pinata, "ada", NOW);
+    expect(await db.all("SELECT target_id, reporter_id, reason, details FROM reports ORDER BY id")).toEqual([
+      { target_id: 1, reporter_id: null, reason: "other", details: null },
+      { target_id: 2, reporter_id: null, reason: "other", details: null },
+      { target_id: 1, reporter_id: "bob", reason: "other", details: "my words" },
+    ]);
+  });
+
   it("opens a track the user claimed on someone else's song but never uploaded", async () => {
     const s = await song("bob");
     const claimed = await track(s, "bob", "ada", "editing");
@@ -199,6 +212,11 @@ describe("exportAccount", () => {
     await track(other, "bob", "ada", "editing");
     await db.run("INSERT INTO comments (song_id, user_id, body) VALUES (?, 'ada', 'nice')", other);
     await upload("ada", 9);
+    await db.run(
+      "INSERT INTO reports (target_type, target_id, reporter_id, reason, details) VALUES ('song', ?, 'ada', 'spam', 'ad'), ('song', ?, 'bob', 'spam', NULL)",
+      other,
+      s
+    );
 
     const data = await exportAccount(db, "ada");
 
@@ -213,6 +231,7 @@ describe("exportAccount", () => {
     ]);
     expect(data!.comments).toEqual([expect.objectContaining({ body: "nice" })]);
     expect(data!.uploads).toHaveLength(1);
+    expect(data!.reports).toEqual([expect.objectContaining({ targetType: "song", targetId: other, reason: "spam", details: "ad" })]);
   });
 
   it("returns null for a missing user", async () => {

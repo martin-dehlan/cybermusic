@@ -29,6 +29,7 @@ src/
       engine/          framework-free AudioEngine on Tone.js (transport, tempo, clips); React via hooks/useAudioEngine
     slot-machine/      instrument picker and matching
     social/            comments, notifications
+    moderation/        reports of songs, tracks and comments (the admin queue is M6.4)
     storage/           uploads (IPFS)
     web3/              wallet config, SIWE signing, contract hooks, mint UI; lazy.tsx = the only entry to wallet UI (eslint-enforced)
   lib/                 shared platform; never imports from features/
@@ -55,6 +56,13 @@ never its server internals. One exception: storage's release API (`features/stor
 and `getPinataOrNull` in `pinata`) is public to server code that deletes content (songs, the
 account deletion in `features/account`, later takedowns), because `docs/storage.md` makes every
 delete go through it. `lib` imports nothing from `features` or `app`.
+
+## Reports
+
+`POST /api/reports` (M6.3) stores a signed-in user's report of a song, track or comment in
+`reports`: one per user and target (a repeat answers 200 and changes nothing), and at most 10
+new ones per user and hour, counted in D1. A report outlives its target. Deleting the
+reporter's account removes their id and their words from it, not the report.
 
 ## Server bundle and CPU (Workers Free)
 

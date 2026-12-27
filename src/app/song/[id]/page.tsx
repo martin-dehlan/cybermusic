@@ -11,6 +11,7 @@ import { AddTrackDialog } from "@/features/songs/components/AddTrackDialog";
 import { MintPanel } from "@/features/web3/lazy";
 import { ExportPanel } from "@/features/songs/components/ExportPanel";
 import { Comments } from "@/features/social/components/Comments";
+import { ReportDialog, type ReportTarget } from "@/features/moderation/components/ReportDialog";
 import { useToast } from "@/components/ui/Toast";
 import type { Song, Track } from "@/types";
 
@@ -34,6 +35,7 @@ export default function SongDetail() {
   const { toast } = useToast();
   const [song, setSong] = useState<SongWithTracks | null>(null);
   const [showAddTrack, setShowAddTrack] = useState(false);
+  const [reporting, setReporting] = useState<ReportTarget | null>(null);
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState("");
   const [editBpm, setEditBpm] = useState(120);
@@ -213,6 +215,15 @@ export default function SongDetail() {
             </svg>
             Remix
           </button>
+          {!isOwner && (
+            <button
+              onClick={() => setReporting({ type: "song", id: songId, label: song.name })}
+              className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg text-sm transition"
+              title="Report this song"
+            >
+              Report
+            </button>
+          )}
           {isOwner && !mayBeMinted(song.status, song.metaUrl) && (
             <button
               onClick={() => setShowAddTrack(true)}
@@ -232,13 +243,19 @@ export default function SongDetail() {
         bpm={song.bpm}
         isOwner={isOwner}
         canAddAudio={(track) => mayAddAudio(song, track, userId)}
+        // Only audio can be reported, and not your own.
+        canReport={(track) => !!track.ipfsUrl && (track.editorId ?? track.creatorId) !== userId}
         onTrackUpdated={handleTrackUpdated}
         onTrackDeleted={handleTrackDeleted}
+        onReportTrack={(track) => setReporting({ type: "track", id: track.id, label: `${track.instrument} in ${song.name}` })}
       />
 
       {/* Below DAW: side-by-side on wide screens */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mt-6">
-        <Comments songId={songId} />
+        <Comments
+          songId={songId}
+          onReport={(comment, author) => setReporting({ type: "comment", id: comment.id, label: `${author}: ${comment.body}` })}
+        />
         <ExportPanel song={song} tracks={song.tracks} />
       </div>
 
@@ -252,6 +269,8 @@ export default function SongDetail() {
         songId={songId}
         onAdded={handleTrackAdded}
       />
+
+      <ReportDialog target={reporting} onClose={() => setReporting(null)} />
     </div>
   );
 }

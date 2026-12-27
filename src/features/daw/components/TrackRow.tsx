@@ -14,6 +14,8 @@ interface TrackRowProps {
   isOwner: boolean;
   /** May upload or record into this track: its creator or the musician who claimed it. */
   canAddAudio: boolean;
+  /** The track has audio by someone else. */
+  canReport: boolean;
   isDimmed: boolean;
   isDragOver: boolean;
   isUploading: boolean;
@@ -32,6 +34,7 @@ interface TrackRowProps {
   onUpload: (file: File) => void;
   onRecord: () => void;
   onDelete: () => void;
+  onReport: () => void;
   onDragStart: () => void;
   onDragOver: () => void;
   onDragEnd: () => void;
@@ -59,6 +62,7 @@ export function TrackRow({
   solo,
   isOwner,
   canAddAudio,
+  canReport,
   isDimmed,
   isDragOver,
   isUploading,
@@ -75,6 +79,7 @@ export function TrackRow({
   onUpload,
   onRecord,
   onDelete,
+  onReport,
   onDragStart,
   onDragOver,
   onDragEnd,
@@ -205,6 +210,19 @@ export function TrackRow({
               title={isRecording ? "Stop recording" : "Record"}
             >
               <div className={`rounded-full ${isRecording ? "w-2 h-2 bg-white" : "w-2.5 h-2.5 bg-red-400"}`} />
+            </button>
+          )}
+
+          {canReport && (
+            <button
+              onClick={onReport}
+              className="w-6 h-6 shrink-0 flex items-center justify-center rounded bg-zinc-800/90 hover:bg-zinc-700 text-zinc-400 hover:text-white transition"
+              title="Report track"
+              aria-label={`Report ${track.instrument} track`}
+            >
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <path d="M4 14V2.5h8.5L10.5 6l2 3.5H4" />
+              </svg>
             </button>
           )}
 
