@@ -29,3 +29,95 @@ export const createReportSchema = z
   });
 
 export type CreateReportInput = z.infer<typeof createReportSchema>;
+
+// Admin queue (M6.4)
+
+export const MODERATION_NOTE_MAX = 500;
+const target = { targetType: z.enum(REPORT_TARGETS), targetId: z.number().int().positive() };
+const note = z.string().trim().max(MODERATION_NOTE_MAX).optional();
+
+export const moderateSchema = z.discriminatedUnion("action", [
+  /** Hide it for everyone. `reason` is told to the uploader, `note` stays in the log. */
+  z.object({ action: z.literal("takedown"), ...target, reason: z.enum(reasons), note, deleteFiles: z.boolean().default(false) }),
+  /** Also delete the files of something that is down. */
+  z.object({ action: z.literal("delete_files"), ...target, note }),
+  z.object({ action: z.literal("restore"), ...target, note }),
+  /** Close the reports up to the last one the admin saw; a later one stays open. */
+  z.object({ action: z.literal("dismiss"), ...target, lastReportId: z.number().int().positive(), note }),
+]);
+export type ModerateInput = z.infer<typeof moderateSchema>;
+export type ModerationAction = ModerateInput["action"];
+
+export const MODERATION_LISTS = ["reports", "takedowns", "log"] as const;
+export type ModerationListName = (typeof MODERATION_LISTS)[number];
+
+export const moderationQuerySchema = z.object({
+  list: z.enum(MODERATION_LISTS),
+  /** Takedowns and log: only entries older than this action id. */
+  before: z.coerce.number().int().positive().optional(),
+});
+
+/** The reported or handled thing as it is now. */
+export interface ModerationTarget {
+  type: ReportTargetType;
+  id: number;
+  /** False: its owner deleted it. The other fields are then empty. */
+  exists: boolean;
+  /** The song's name, the track's instrument, the comment's text. */
+  label: string;
+  songId: number | null;
+  songName: string | null;
+  uploaderName: string | null;
+  /** A track's audio, or a song's mix. */
+  audioUrl: string | null;
+  /** A track of a song with a mix: the mix may contain it, and stays. */
+  mayBeInMix: boolean;
+  isDown: boolean;
+  /** Its song is down, so it is hidden too. */
+  songIsDown: boolean;
+  /** The song may be minted (#104): its files are never deleted. */
+  filesLocked: boolean;
+}
+
+export interface ReportEntry {
+  id: number;
+  reason: string;
+  details: string | null;
+  createdAt: number;
+  /** A track got new audio after this report. */
+  audioReplaced: boolean;
+}
+
+export interface QueueItem {
+  target: ModerationTarget;
+  reportCount: number;
+  lastReportId: number;
+  /** The newest ones; `reportCount` counts all. */
+  reports: ReportEntry[];
+}
+
+export interface ActionEntry {
+  id: number;
+  action: ModerationAction;
+  target: ModerationTarget;
+  adminName: string | null;
+  reason: string | null;
+  note: string | null;
+  createdAt: number;
+}
+
+export interface TakedownItem extends ActionEntry {
+  /** Files of it that we still host. */
+  filesLeft: number;
+}
+
+export interface ModerationList<T> {
+  items: T[];
+  /** More than these exist. */
+  more: boolean;
+}
+
+export interface ModerateResult {
+  /** Null: no files were to be deleted. */
+  files: { deleted: number; keptInUse: number; failed: number } | null;
+}

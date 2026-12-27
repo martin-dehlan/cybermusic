@@ -53,6 +53,18 @@ export function addOAuthIdentity(userId: string, providerAccountId: string): voi
   }
 }
 
+/** Make a (test) user an admin, as scripts/grant-admin.mjs does, or take the role away. */
+export function setAdmin(userId: string, admin = true): void {
+  const db = new Database(E2E_DB_PATH);
+  try {
+    db.pragma("busy_timeout = 5000");
+    db.prepare("INSERT OR IGNORE INTO users (id, name, auth_provider) VALUES (?, 'E2E admin', 'email')").run(userId);
+    db.prepare("UPDATE users SET is_admin = ? WHERE id = ?").run(admin ? 1 : 0, userId);
+  } finally {
+    db.close();
+  }
+}
+
 /** `signedInAt` (unix seconds) as sign-in stamps it; default now. An old one tests the re-auth check (#105). */
 type SessionOpts = { signedInAt?: number; name?: string };
 const nowS = () => Math.floor(Date.now() / 1000);

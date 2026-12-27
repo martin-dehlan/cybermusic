@@ -12,6 +12,7 @@ import { cidsOf, releaseCids, releaseUserUploads, type UnpinReport } from "@/fea
  *   no name, no sign-in and no personal data. Their tracks on other people's songs too.
  * - Tracks the user claimed but never uploaded to are opened again.
  * - Reports they sent stay for the moderators, without their id and their own words (M6.3).
+ * - What they decided as an admin stays in the log without their id (M6.4, ON DELETE SET NULL).
  * - Their comments and notifications go, their sessions end, their sign-in identities go.
  * - Their uploads that nothing uses any more are unpinned. Files still used by a song that
  *   stays keep their `uploads` row, now under the placeholder, so the quota and a later

@@ -10,8 +10,8 @@ export const GET = withErrors<Ctx>(async (_req, { params }) => {
 
   const songs = await db.all(
     `SELECT DISTINCT s.*
-     FROM songs s
-     INNER JOIN tracks t ON t.song_id = s.id
+     FROM visible_songs s
+     INNER JOIN visible_tracks t ON t.song_id = s.id
      WHERE t.editor_id = ? AND t.creator_id != ?
      ORDER BY s.created_at DESC`,
     id,
@@ -21,7 +21,7 @@ export const GET = withErrors<Ctx>(async (_req, { params }) => {
   const result = await Promise.all(
     songs.map(async (song) => {
       const tracks = await db.all(
-        "SELECT id, instrument, status, ipfs_url FROM tracks WHERE song_id = ?",
+        "SELECT id, instrument, status, ipfs_url FROM visible_tracks WHERE song_id = ?",
         song.id as number
       );
       return { ...toCamel(song), tracks: toCamelAll(tracks) };

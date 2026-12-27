@@ -5,10 +5,11 @@ import type { CreateReportInput, ReportTargetType } from "../schemas";
 /** New reports per user and hour. Held in the database: the in-memory limiter is per isolate on Workers. */
 export const REPORTS_PER_HOUR = 10;
 
+/** The visible_* views: what is already taken down cannot be reported. */
 const TARGET_SQL: Record<ReportTargetType, string> = {
-  song: "SELECT '' AS audio_url FROM songs WHERE id = ?",
-  track: "SELECT COALESCE(ipfs_url, '') AS audio_url FROM tracks WHERE id = ?",
-  comment: "SELECT '' AS audio_url FROM comments WHERE id = ?",
+  song: "SELECT '' AS audio_url FROM visible_songs WHERE id = ?",
+  track: "SELECT COALESCE(ipfs_url, '') AS audio_url FROM visible_tracks WHERE id = ?",
+  comment: "SELECT '' AS audio_url FROM visible_comments WHERE id = ?",
 };
 
 /**

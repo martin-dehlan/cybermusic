@@ -3,31 +3,22 @@ import { requireUserId } from "@/lib/api-auth";
 import { getDb, toCamel, toCamelAll } from "@/lib/db";
 import { withErrors } from "@/lib/api-error";
 import { parseJson, parseQuery } from "@/lib/api-validate";
+import { COVER_IMAGES } from "@/features/songs/covers";
 import { createSongSchema, songsQuerySchema } from "@/features/songs/schemas";
 import { rateLimit } from "@/lib/rate-limit";
-
-const COVER_IMAGES = [
-  "https://gateway.pinata.cloud/ipfs/QmTSwYWnnB9LW4bCKqyaAg7vrYhdoLLevzAchQaGg3PPzt",
-  "https://gateway.pinata.cloud/ipfs/QmTSmz3MWt2F5Kcz4vktxoepLqRg6kwikvb2fus9wWRE6S",
-  "https://gateway.pinata.cloud/ipfs/QmXPCTmUoTPUbW1hN5KFNv8pehjUAVxTZ5TQEHLtHCcTUL",
-  "https://gateway.pinata.cloud/ipfs/QmX46PtZorWJrzCk34WSitPW4XK6a1S2Gc6BDDgkj115ok",
-  "https://gateway.pinata.cloud/ipfs/QmVXcnCyKQ3vSqgsExfuJcuKwSADZ9s66MxjuvRzSLehYG",
-  "https://gateway.pinata.cloud/ipfs/QmUS5ukGNj4kbYH6hnfu6Eg6Q9d6GgsEP2gfkjVCQT856p",
-  "https://gateway.pinata.cloud/ipfs/QmNfGsPqVaiKfKZNbY48Epdafp4GERJZHgFkazDE9bNPZG",
-];
 
 export const GET = withErrors(async (req) => {
   const { creator } = parseQuery(req as NextRequest, songsQuerySchema);
   const db = await getDb();
 
   const songs = creator
-    ? await db.all("SELECT * FROM songs WHERE creator_id = ? ORDER BY created_at DESC", creator)
-    : await db.all("SELECT * FROM songs ORDER BY created_at DESC");
+    ? await db.all("SELECT * FROM visible_songs WHERE creator_id = ? ORDER BY created_at DESC", creator)
+    : await db.all("SELECT * FROM visible_songs ORDER BY created_at DESC");
 
   const withTracks = await Promise.all(
     songs.map(async (song) => {
       const tracks = await db.all(
-        "SELECT id, instrument, status, ipfs_url FROM tracks WHERE song_id = ?",
+        "SELECT id, instrument, status, ipfs_url FROM visible_tracks WHERE song_id = ?",
         song.id as number
       );
       return { ...toCamel(song), tracks: toCamelAll(tracks) };
@@ -56,7 +47,7 @@ export const POST = withErrors(async (req) => {
   );
 
   const song = await db.first(
-    "SELECT * FROM songs WHERE id = ?",
+    "SELECT * FROM visible_songs WHERE id = ?",
     result.lastInsertId
   );
 
