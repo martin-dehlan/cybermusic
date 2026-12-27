@@ -33,7 +33,7 @@ export function AccountData() {
         >
           Download your data
         </a>
-        <p className="text-xs text-zinc-400 mt-1">Your profile, songs, tracks, comments and uploads as a JSON file.</p>
+        <p className="text-xs text-zinc-400 mt-1">Your profile, songs, tracks, comments, uploads and reports as a JSON file.</p>
       </div>
 
       {!confirming ? (
@@ -55,7 +55,7 @@ export function AccountData() {
         >
           <p id={hintId} className="text-sm text-zinc-300">
             This deletes your profile, your comments and the songs only you worked on. Songs others
-            contributed to, and minted songs, stay without your name. {IPFS_DELETE_NOTE} You can&apos;t
+            contributed to, and minted songs, stay without your name. Reports you sent stay without your name and text. {IPFS_DELETE_NOTE} You can&apos;t
             undo this.
           </p>
           <div>

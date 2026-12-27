@@ -11,6 +11,7 @@ import { cidsOf, releaseCids, releaseUserUploads, type UnpinReport } from "@/fea
  *   the user's credit on them moves to one placeholder account (DELETED_USER_ID) that has
  *   no name, no sign-in and no personal data. Their tracks on other people's songs too.
  * - Tracks the user claimed but never uploaded to are opened again.
+ * - Reports they sent stay for the moderators, without their id and their own words (M6.3).
  * - Their comments and notifications go, their sessions end, their sign-in identities go.
  * - Their uploads that nothing uses any more are unpinned. Files still used by a song that
  *   stays keep their `uploads` row, now under the placeholder, so the quota and a later
@@ -95,6 +96,7 @@ export async function deleteAccount(
     { sql: "UPDATE tracks SET editor_id = ? WHERE editor_id = ?", params: [D, userId] },
     { sql: "DELETE FROM comments WHERE user_id = ?", params: [userId] },
     { sql: "DELETE FROM notifications WHERE user_id = ?", params: [userId] },
+    { sql: "UPDATE reports SET reporter_id = NULL, details = NULL WHERE reporter_id = ?", params: [userId] },
     // Still used by a song that stays, NFT metadata, or the unpin failed: keep the row
     // without the user. Failed unpins are retried by the placeholder's sweep (uploads.ts).
     { sql: "UPDATE uploads SET user_id = ? WHERE user_id = ? AND status = 'complete'", params: [D, userId] },

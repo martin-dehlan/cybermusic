@@ -40,8 +40,11 @@ interface DAWProps {
   isOwner: boolean;
   /** Whether the signed-in user may upload or record into this track. */
   canAddAudio: (track: Track) => boolean;
+  /** Whether the track has a report button. */
+  canReport: (track: Track) => boolean;
   onTrackUpdated: (track: Track) => void;
   onTrackDeleted: (trackId: number) => void;
+  onReportTrack: (track: Track) => void;
 }
 
 const MIN_PX_PER_SECOND = 2;
@@ -57,8 +60,10 @@ export function DAW({
   bpm,
   isOwner,
   canAddAudio,
+  canReport,
   onTrackUpdated,
   onTrackDeleted,
+  onReportTrack,
 }: DAWProps) {
   const [trackStates, setTrackStates] = useState<Map<number, TrackState>>(new Map());
   const [currentTime, setCurrentTime] = useState(0);
@@ -673,6 +678,7 @@ export function DAW({
                 solo={ts?.solo ?? false}
                 isOwner={isOwner}
                 canAddAudio={canAddAudio(track)}
+                canReport={canReport(track)}
                 isDimmed={isDimmed}
                 isDragOver={dragOverTrackId === track.id}
                 isUploading={uploadingTrackIds.has(track.id)}
@@ -688,6 +694,7 @@ export function DAW({
                 onUpload={(file) => askRights(track.id, file, false)}
                 onRecord={() => handleRecord(track.id)}
                 onDelete={() => handleDelete(track.id)}
+                onReport={() => onReportTrack(track)}
                 onDragStart={() => setDragSourceId(track.id)}
                 onDragOver={() => setDragOverId(track.id)}
                 onDragEnd={handleDragEnd}
