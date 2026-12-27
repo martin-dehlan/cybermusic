@@ -283,6 +283,14 @@ describe("files", () => {
     expect((await listTakedowns(db, "root")).items).toMatchObject([{ filesLeft: 0 }]);
   });
 
+  it("the stock cover put in place of a deleted one is not a file of the song", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    deleteFile.mockRejectedValueOnce(new Error("Pinata down"));
+    expect(await decide(takedown("song", true))).toEqual({ files: { deleted: 2, keptInUse: 0, failed: 1 } });
+    expect((await listTakedowns(db, "root")).items).toMatchObject([{ filesLeft: 1 }]);
+    expect(await decide({ action: "delete_files", ...at("song") })).toEqual({ files: { deleted: 1, keptInUse: 0, failed: 0 } });
+  });
+
   it("can be deleted later, but only of something that is down", async () => {
     await expect(decide({ action: "delete_files", ...at("song") })).rejects.toMatchObject({ status: 409 });
     expect(await db.first("SELECT ipfs_url FROM songs")).toEqual({ ipfs_url: url("bafymix") });

@@ -50,7 +50,11 @@ export async function moderate(
   if (input.action === "restore") batch.push(log("restore", null), ...reopenEmptyTracks(target));
   if (input.action === "takedown") batch.push(log("takedown", input.reason));
   // The files of an earlier try too: their URLs are cleared, so only the log still knows them.
-  const cids = deleteFiles ? [...new Set([...cidsOf(target.urls), ...(await loggedCids(db, at))])] : [];
+  // Not the stock covers: they are ours, not the uploader's, and one replaces a deleted cover.
+  const stock = cidsOf(COVER_IMAGES);
+  const cids = deleteFiles
+    ? [...new Set([...cidsOf(target.urls), ...(await loggedCids(db, at))])].filter((c) => !stock.includes(c))
+    : [];
   if (deleteFiles) batch.push(logDeletion(target, adminId, input.note, cids, now), ...clearFiles(target));
 
   if (input.action === "takedown" || input.action === "dismiss") {

@@ -118,7 +118,12 @@ export const PATCH = withErrors<Ctx>(async (req, { params }) => {
   if (updates.length === 0) throw BadRequest("No fields to update");
 
   values.push(id);
-  await db.run(`UPDATE songs SET ${updates.join(", ")} WHERE id = ?`, ...values);
+  // Checked again in the write: a takedown since the read may have deleted the files (M6.4).
+  const { changes: written } = await db.run(
+    `UPDATE songs SET ${updates.join(", ")} WHERE id = ? AND EXISTS (SELECT 1 FROM visible_songs v WHERE v.id = songs.id)`,
+    ...values
+  );
+  if (written === 0) throw NotFound();
 
   const now = Math.floor(Date.now() / 1000);
   for (const k of ["ipfs_url", "image", "meta_url"] as const) await markAttached(db, userId, body[k], now);

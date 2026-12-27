@@ -45,13 +45,16 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
   if (!(await ownsUpload(db, userId, ipfsUrl, "audio"))) throw Forbidden("Upload the audio first");
 
   const now = Math.floor(Date.now() / 1000);
-  await db.run(
-    "UPDATE tracks SET ipfs_url = ?, status = 'uploaded', rights_confirmed_at = ?, rights_version = ? WHERE id = ?",
+  // Checked again in the write: the track may have been taken down since the read (M6.4).
+  const { changes } = await db.run(
+    `UPDATE tracks SET ipfs_url = ?, status = 'uploaded', rights_confirmed_at = ?, rights_version = ?
+     WHERE id = ? AND EXISTS (SELECT 1 FROM visible_tracks v WHERE v.id = tracks.id)`,
     ipfsUrl,
     now,
     rightsVersion,
     id
   );
+  if (changes === 0) throw NotFound();
   await markAttached(db, userId, ipfsUrl, now);
   // A replaced take is unpinned (#26), unless a fork or another track still uses it.
   if (track.ipfs_url && track.ipfs_url !== ipfsUrl)
