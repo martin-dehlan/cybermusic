@@ -30,7 +30,8 @@ async function reportableSong(request: APIRequestContext) {
 
 /** What the reporter has on record, from their own data export. */
 async function reportsOf(request: APIRequestContext, userId: string) {
-  const res = await request.get("/api/users/me/export", { headers: await sessionHeaders(userId) });
+  // After a long UI part the idle connection may just have been closed (ECONNRESET): try again once.
+  const res = await request.get("/api/users/me/export", { headers: await sessionHeaders(userId), maxRetries: 1 });
   expect(res.status()).toBe(200);
   return ((await res.json()) as { reports: unknown[] }).reports;
 }
