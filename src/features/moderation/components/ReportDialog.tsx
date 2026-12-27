@@ -91,7 +91,7 @@ function ReportForm({ target, onClose }: { target: ReportTarget; onClose: () => 
       }}
       className="space-y-4"
     >
-      <p className="text-sm text-zinc-400 break-words">{target.label}</p>
+      <p className="line-clamp-3 text-sm text-zinc-400 break-words">{target.label}</p>
       <fieldset>
         <legend className="mb-1 text-sm text-zinc-300">What is wrong with it?</legend>
         {(Object.entries(REPORT_REASONS) as [ReportReason, string][]).map(([value, text]) => (

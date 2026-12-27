@@ -98,7 +98,7 @@ export default function SongDetail() {
       </button>
 
       {/* Song Header */}
-      <div className="flex items-start justify-between mb-6">
+      <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div className="flex items-center gap-4">
           {song.image && (
             <div className="w-16 h-16 rounded-xl overflow-hidden bg-zinc-800 flex-shrink-0">

@@ -91,6 +91,11 @@ test("song page: report the song, a track and a comment", async ({ page, context
   await comment.getByRole("button", { name: "Send report" }).click();
   await expect(comment).toBeHidden();
 
+  // The buttons in the song header wrap on a phone instead of widening the page.
+  await page.setViewportSize({ width: 360, height: 780 });
+  await expect(page.getByTitle("Report this song")).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+
   expect(await reportsOf(request, user)).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ targetType: "song", targetId: songId, reason: "other", details: "Stolen cover art" }),
