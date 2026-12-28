@@ -6,7 +6,7 @@ import { useToast } from "@/components/ui/Toast";
 import { sendNoticeClosed } from "../hooks/useModeration";
 import { answerMail, CONTACT_EMAIL, mailto } from "../legal";
 import { NOTICE_LIMITS, type CloseNoticeInput, type NoticeItem } from "../schemas";
-import { FOCUS_IN_DIALOG as FOCUS, OUTCOMES } from "./common";
+import { downThenDeleted, FOCUS_IN_DIALOG as FOCUS, OUTCOMES } from "./common";
 
 const ERRORS: Record<number, string> = {
   401: "You are signed out. Sign in again, then retry.",
@@ -30,9 +30,15 @@ export function CloseNoticeDialog({ notice, onClose, onDone }: CloseNoticeDialog
   );
 }
 
+function suggested(target: NoticeItem["target"]): CloseNoticeInput["outcome"] | null {
+  if (!target) return null;
+  if (target.isDown || downThenDeleted(target)) return "removed";
+  return target.exists ? null : "gone";
+}
+
 function CloseNoticeForm({ notice, onClose, onDone }: { notice: NoticeItem; onClose: () => void; onDone: () => void }) {
   const { toast } = useToast();
-  const [outcome, setOutcome] = useState<CloseNoticeInput["outcome"] | null>(notice.target?.isDown ? "removed" : notice.target?.exists === false ? "gone" : null);
+  const [outcome, setOutcome] = useState<CloseNoticeInput["outcome"] | null>(suggested(notice.target));
   const [answer, setAnswer] = useState("");
   const [answered, setAnswered] = useState(false);
   const [sending, setSending] = useState(false);
@@ -85,6 +91,11 @@ function CloseNoticeForm({ notice, onClose, onDone }: { notice: NoticeItem; onCl
           </label>
         ))}
       </fieldset>
+      {outcome === "gone" && target && downThenDeleted(target) && (
+        <p role="status" className="text-sm text-amber-400">
+          We had taken it down before it was deleted. Say that we took it down.
+        </p>
+      )}
       {stillUp && (
         <p role="status" className="text-sm text-amber-400">
           The {target.type} the link points at is still up.{" "}

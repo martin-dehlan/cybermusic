@@ -49,9 +49,15 @@ test("a notice from outside, the takedown, the statement and the answer", async 
   await adminContext.addCookies([await sessionCookie(adminId, baseURL!)]);
   const admin = await adminContext.newPage();
   await admin.goto("/admin");
-  await admin.getByRole("button", { name: "Notifications" }).click({ timeout: 30_000 });
-  await admin.getByRole("link", { name: "New legal notices are waiting for an answer." }).click();
-  await expect(admin.getByRole("button", { name: "Legal notices" })).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
+  const fromBell = async () => {
+    await admin.getByRole("button", { name: "Notifications" }).click({ timeout: 30_000 });
+    await admin.getByRole("link", { name: "New legal notices are waiting for an answer." }).click();
+    await expect(admin.getByRole("button", { name: "Legal notices" })).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
+  };
+  await fromBell();
+  await admin.getByRole("button", { name: "Open reports" }).click();
+  await expect(admin.getByRole("button", { name: "Open reports" })).toHaveAttribute("aria-pressed", "true");
+  await fromBell(); // the same notification works again
   const item = admin.getByRole("listitem").filter({ hasText: reference });
   await expect(item.getByText(explanation)).toBeVisible(); // as text
   await expect(item.locator("img[src=x]")).toHaveCount(0);

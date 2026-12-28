@@ -201,7 +201,9 @@ test("admin page: dismiss, take down with files, restore, log", async ({ page, c
   // Phone width: nothing scrolls sideways.
   await page.setViewportSize({ width: 360, height: 780 });
   for (const tab of ["Legal notices", "Open reports", "Taken down", "Log", "Closed notices"]) {
-    await page.getByRole("button", { name: tab, exact: true }).click();
+    const button = page.getByRole("button", { name: tab, exact: true });
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   }

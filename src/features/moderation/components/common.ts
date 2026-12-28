@@ -23,3 +23,6 @@ export const OUTCOMES: Record<CloseNoticeInput["outcome"], string> = {
   gone: ANSWER_TEXT.gone,
   spam: "It is spam. Nobody gets an answer.",
 };
+
+/** Taken down by us, itself or with its song, before its owner deleted it. */
+export const downThenDeleted = (t: ModerationTarget) => !t.exists && (t.isDown || t.songIsDown);

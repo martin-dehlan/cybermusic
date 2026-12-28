@@ -19,7 +19,7 @@ import {
   type ReportReason,
   type TakedownItem,
 } from "../schemas";
-import { dateTime, FOCUS, OUTCOMES, reasonText, targetTitle } from "./common";
+import { dateTime, downThenDeleted, FOCUS, OUTCOMES, reasonText, targetTitle } from "./common";
 import { CloseNoticeDialog } from "./CloseNoticeDialog";
 import { DecisionDialog, type Decision } from "./DecisionDialog";
 
@@ -437,7 +437,12 @@ function Heading({ target }: { target: ModerationTarget }) {
 
 /** What the admin judges: the comment, or the audio. */
 function Content({ target }: { target: ModerationTarget }) {
-  if (!target.exists) return <p className="text-sm text-zinc-400">Its owner deleted it, so there is nothing left to take down.</p>;
+  if (!target.exists)
+    return (
+      <p className="text-sm text-zinc-400">
+        {downThenDeleted(target) ? "We had taken it down, then it was deleted." : "Its owner deleted it, so there is nothing left to take down."}
+      </p>
+    );
   return (
     <>
       {target.type === "comment" && (

@@ -138,10 +138,21 @@ export async function listNotices(db: Db, adminId: string, closed: boolean, last
     size + 1
   );
   const refOf = (r: NoticeRow): TargetRef | null => (r.target_type && r.target_id ? { type: r.target_type, id: r.target_id } : null);
-  const targetOf = await loadTargets(db, rows.map(refOf).filter((r) => r !== null));
+  // The link still names the song of a track or comment that is deleted. Its host was checked when it came.
+  const songOf = (r: NoticeRow): TargetRef | null => {
+    const at = r.target_type && r.target_type !== "song" ? parseLocation(r.location, new URL(r.location).host) : null;
+    return at && { type: "song", id: at.songId };
+  };
+  const targetOf = await loadTargets(db, rows.flatMap((r) => [refOf(r), songOf(r)]).filter((r) => r !== null));
+  const targetFor = (r: NoticeRow) => {
+    const ref = refOf(r);
+    if (!ref) return null;
+    const target = publicTarget(targetOf(ref));
+    const song = songOf(r);
+    return target.exists || !song ? target : { ...target, songIsDown: targetOf(song).isDown };
+  };
   return page(
     rows.map((r) => {
-      const ref = refOf(r);
       return {
         id: r.id,
         reference: r.reference,
@@ -151,7 +162,7 @@ export async function listNotices(db: Db, adminId: string, closed: boolean, last
         name: r.name,
         email: r.email,
         createdAt: r.created_at,
-        target: ref && publicTarget(targetOf(ref)),
+        target: targetFor(r),
         closed: r.closed_at && r.outcome ? { at: r.closed_at, adminName: r.admin_name, outcome: r.outcome, answer: r.answer ?? "" } : null,
       };
     }),

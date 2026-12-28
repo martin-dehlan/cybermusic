@@ -62,7 +62,7 @@ const SQL: Record<ReportTargetType, string> = {
 
 const keyOf = (t: TargetRef) => `${t.type}:${t.id}`;
 
-/** The current state of these songs, tracks and comments, at most one query per type. */
+/** The current state of these songs, tracks and comments, at most one query per type plus one for what is deleted. */
 export async function loadTargets(db: Db, refs: TargetRef[]): Promise<(ref: TargetRef) => LoadedTarget> {
   const found = new Map<string, LoadedTarget>();
   for (const type of ["song", "track", "comment"] as const) {

@@ -202,13 +202,19 @@ describe("closing", () => {
 
   it("tells content that was taken down and then deleted from content that was only deleted", async () => {
     await db.run("INSERT INTO songs (id, name, duration, bpm, image, creator_id) VALUES (3, 'Dub', 60, 120, 'i', 'ada')");
-    for (const id of [2, 3]) await send({ location: `https://${HOST}/song/${id}` });
+    await db.run("INSERT INTO comments (id, song_id, user_id, body) VALUES (2, 2, 'ada', 'Hi'), (3, 3, 'ada', 'Hi')");
+    for (const at of ["2", "3", "2?comment=2", "3?comment=3"]) await send({ location: `https://${HOST}/song/${at}` });
     const why = { reason: "copyright", ground: "law", basis: "Copyright Act", facts: "A copy.", source: "notice" } as const;
     await moderate(db, null, "root", { action: "takedown", targetType: "song", targetId: 2, files: "", deleteFiles: false, ...why }, NOW + 5);
+    await db.run("DELETE FROM comments WHERE id IN (2, 3)");
     await db.run("DELETE FROM songs WHERE id IN (2, 3)");
     const targets = (await listNotices(db, "root", false)).items.map((i) => i.target);
-    expect(targets.find((t) => t?.id === 2)).toMatchObject({ exists: false, isDown: true });
-    expect(targets.find((t) => t?.id === 3)).toMatchObject({ exists: false, isDown: false });
+    expect(targets).toMatchObject([
+      { type: "song", exists: false, isDown: true },
+      { type: "song", exists: false, isDown: false },
+      { type: "comment", exists: false, isDown: false, songIsDown: true }, // with its song
+      { type: "comment", exists: false, isDown: false, songIsDown: false },
+    ]);
   });
 
   it("is in the admin's own export, without the sender", async () => {
