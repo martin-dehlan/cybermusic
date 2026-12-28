@@ -236,7 +236,7 @@ test("admin page: a failed decision stays open, a failed list can be retried", a
       ? r.fulfill({ status: 409, json: { error: "Already taken down" } })
       : list === 500
         ? r.fulfill({ status: 500, json: {} })
-        : r.fulfill({ json: { items: [{ target, reports, reportCount: 1, lastReportId: 7 }], more: false } })
+        : r.fulfill({ json: { items: [{ target, reports, reportCount: 1, reportedByOthers: false, lastReportId: 7 }], more: false } })
   );
   await page.goto("/admin");
   const retry = page.getByRole("button", { name: "Try again" });
@@ -251,6 +251,9 @@ test("admin page: a failed decision stays open, a failed list can be retried", a
   await expect(dialog.getByRole("checkbox")).toBeDisabled(); // may be minted: the files stay
   await dialog.getByLabel(/^Note/).fill("Half written");
   await fillWhy(dialog);
+  // Only the admin reported it, so nothing is picked for them.
+  await expect(dialog.getByRole("button", { name: "Take down" })).toBeDisabled();
+  await dialog.getByLabel("We found it ourselves").check();
   await dialog.getByRole("button", { name: "Take down" }).click();
   await expect(dialog.getByRole("alert")).toHaveText(/changed in the meantime/);
   await expect(dialog.getByLabel(/^Note/)).toHaveValue("Half written");

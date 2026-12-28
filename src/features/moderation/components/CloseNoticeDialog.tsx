@@ -104,7 +104,7 @@ function CloseNoticeForm({ notice, onClose, onDone }: { notice: NoticeItem; onCl
         </div>
       )}
       {notice.email && mail && (
-        <div className="space-y-2">
+        <div className="space-y-3">
           <p className="text-sm text-zinc-300">Send this answer from {CONTACT_EMAIL} before you close the notice. The app sends no mail itself.</p>
           <pre className="max-h-40 overflow-y-auto rounded-lg border border-zinc-700 p-3 text-xs whitespace-pre-wrap break-words font-sans" tabIndex={0} aria-label="The answer">
             {mail.body}
