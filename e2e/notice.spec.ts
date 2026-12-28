@@ -79,7 +79,7 @@ test("a notice from outside, the takedown, the statement and the answer", async 
   await ownerContext.addCookies([await sessionCookie(ownerId, baseURL!)]);
   const uploader = await ownerContext.newPage();
   await uploader.goto("/");
-  await uploader.getByRole("button", { name: /notifications/i }).click({ timeout: 30_000 });
+  await uploader.getByRole("button", { name: "Notifications" }).click({ timeout: 30_000 });
   await uploader.getByRole("link", { name: /was taken down/ }).click();
   const statement = uploader.getByRole("listitem").filter({ hasText: `Your song "${name}" was taken down` });
   for (const text of ["Copyright Act, section 16", "The recording is by someone else.", "someone reported it", "in every country", "go to court"])

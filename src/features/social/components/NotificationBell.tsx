@@ -67,6 +67,7 @@ export function NotificationBell() {
     <div className="relative">
       <button
         onClick={() => { setOpen(!open); if (!open) markAllRead(); }}
+        aria-label="Notifications"
         className="relative w-8 h-8 flex items-center justify-center rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
       >
         <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor">
