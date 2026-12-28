@@ -13,7 +13,7 @@ test.describe.configure({ timeout: 120_000 });
 const json = { "content-type": "application/json" };
 const API = "/api/admin/moderation";
 /** The statement of reasons every takedown needs (M6.5). */
-const WHY = { ground: "law", basis: "Copyright Act", facts: "It is someone else's recording." };
+const WHY = { ground: "law", basis: "Copyright Act", facts: "It is someone else's recording.", source: "notice" };
 
 /** A song by a new user with a Bass recording, an open Drums track and a comment; each reported once. */
 async function reportedSong(request: APIRequestContext) {

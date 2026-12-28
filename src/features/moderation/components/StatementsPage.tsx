@@ -48,7 +48,7 @@ function Statements() {
       </div>
     );
   }
-  if (state.items.length === 0) return <p className="text-sm text-zinc-400">Nothing of yours was taken down.</p>;
+  if (state.items.length === 0) return <p className="text-sm text-zinc-400">There are no decisions about your content here.</p>;
   return (
     <>
       <ul className="space-y-4">

@@ -1,5 +1,5 @@
 import type { Db } from "@/lib/db";
-import type { Ground, ModerationList, StatementItem } from "../schemas";
+import type { Ground, ModerationList, Source, StatementItem } from "../schemas";
 import { page } from "./lists";
 
 export const STATEMENTS_PAGE = 50;
@@ -14,7 +14,7 @@ export async function listStatements(db: Db, userId: string): Promise<Moderation
     ground: Ground;
     basis: string;
     facts: string;
-    source: "notice" | "own";
+    source: Source;
     created_at: number;
     in_force: number;
     files_deleted: number;

@@ -43,22 +43,26 @@ export async function createNotice(
 
   const target = await findTarget(db, notice.location, siteHost);
   const reference = newReference();
-  const stored = await db.run(
-    `INSERT INTO notices (reference, category, location, target_type, target_id, explanation, name, email, created_at)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
-     WHERE (SELECT COUNT(*) FROM notices WHERE created_at > ?) < ?`,
-    reference,
-    notice.category,
-    notice.location,
-    target?.type ?? null,
-    target?.id ?? null,
-    notice.explanation,
-    notice.name ?? null,
-    notice.email ?? null,
-    now,
-    now - 86_400,
-    NOTICES_PER_DAY
-  );
+  const [stored] = await db.batch([
+    {
+      sql: `INSERT INTO notices (reference, category, location, target_type, target_id, explanation, name, email, created_at)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+            WHERE (SELECT COUNT(*) FROM notices WHERE created_at > ?) < ?`,
+      params: [
+        reference, notice.category, notice.location, target?.type ?? null, target?.id ?? null,
+        notice.explanation, notice.name ?? null, notice.email ?? null, now,
+        now - 86_400, NOTICES_PER_DAY,
+      ],
+    },
+    // Tells every admin, but not again before they have read the last one: a flood rings once.
+    {
+      sql: `INSERT INTO notifications (user_id, type, message, created_at)
+            SELECT u.id, 'legal_notice', 'New legal notices are waiting for an answer.', ? FROM users u
+            WHERE u.is_admin = 1 AND EXISTS (SELECT 1 FROM notices WHERE reference = ?)
+              AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.user_id = u.id AND n.type = 'legal_notice' AND n.read = 0)`,
+      params: [now, reference],
+    },
+  ]);
   if (stored.changes === 0) throw new HttpError(503, "The form is full today");
   return { reference };
 }
@@ -110,16 +114,26 @@ interface NoticeRow {
   answer: string | null;
 }
 
-/** Open notices, the one waiting longest first; or the closed ones, newest first. No rows for anyone but admins. */
-export async function listNotices(db: Db, adminId: string, closed: boolean, before = NEWEST): Promise<ModerationList<NoticeItem>> {
+/** Open notices about a child come before all others, then the one waiting longest. */
+const OPEN_ORDER = "(n.id - (n.category = 'child') * 1000000000000)";
+
+/**
+ * Open notices in that order, or the closed ones, newest first. `last` is the last id of the page
+ * before. No rows for anyone but admins.
+ */
+export async function listNotices(db: Db, adminId: string, closed: boolean, last?: number): Promise<ModerationList<NoticeItem>> {
   const size = closed ? LOG_PAGE : QUEUE_PAGE;
   const rows = await db.all<NoticeRow>(
     `SELECT n.id, n.reference, n.category, n.location, n.target_type, n.target_id, n.explanation, n.name, n.email,
             n.created_at, n.closed_at, n.outcome, n.answer, u.name AS admin_name
      FROM notices n LEFT JOIN users u ON u.id = n.closed_by
-     WHERE n.closed_at IS ${closed ? "NOT NULL" : "NULL"} AND n.id < ? AND ${READER_IS_ADMIN}
-     ORDER BY n.id ${closed ? "DESC" : "ASC"} LIMIT ?`,
-    before,
+     WHERE ${
+       closed
+         ? "n.closed_at IS NOT NULL AND n.id < ?"
+         : `n.closed_at IS NULL AND ${OPEN_ORDER} > COALESCE((SELECT ${OPEN_ORDER} FROM notices n WHERE n.id = ?), -9e15)`
+     } AND ${READER_IS_ADMIN}
+     ORDER BY ${closed ? "n.id DESC" : OPEN_ORDER} LIMIT ?`,
+    last ?? (closed ? NEWEST : 0),
     adminId,
     size + 1
   );

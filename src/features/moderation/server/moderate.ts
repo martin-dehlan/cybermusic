@@ -50,8 +50,7 @@ export async function moderate(
   if (input.action === "restore") batch.push(log("restore", null), ...reopenEmptyTracks(target));
   if (input.action === "takedown") {
     batch.push(log("takedown", input.reason));
-    // Before the reports are closed below: it says whether anyone reported this.
-    if (target.uploaderId) batch.push(statementOfReasons(target, target.uploaderId, adminId, input, now));
+    if (target.uploaderId) batch.push(statementOfReasons(target, target.uploaderId, input, now));
   }
   // The files of an earlier try too: their URLs are cleared, so only the log still knows them.
   // Not the stock covers: they are ours, not the uploader's, and one replaces a deleted cover.
@@ -157,33 +156,21 @@ const uploadersName = (target: LoadedTarget): string =>
     comment: `Your comment on "${target.songName}"`,
   })[target.type];
 
-/**
- * What the uploader reads on /statements (M6.5). It never names who reported it. An open notice
- * about the song counts for its tracks and comments; the admin's own report does not count.
- */
+/** What the uploader reads on /statements (M6.5). It never names who reported it. */
 function statementOfReasons(
   target: LoadedTarget,
   uploaderId: string,
-  adminId: string,
   input: Extract<ModerateInput, { action: "takedown" }>,
   now: number
 ): BatchStatement {
   return {
     sql: `INSERT INTO statements (action_id, user_id, what, quote, reason, ground, basis, facts, source, created_at)
-          SELECT (SELECT MAX(id) FROM moderation_actions WHERE target_type = ? AND target_id = ? AND action = 'takedown'),
-                 ?, ?, ?, ?, ?, ?, ?,
-                 CASE WHEN EXISTS (SELECT 1 FROM reports WHERE target_type = ? AND target_id = ? AND action_id IS NULL AND reporter_id IS NOT ?)
-                        OR EXISTS (SELECT 1 FROM notices WHERE closed_at IS NULL
-                                   AND ((target_type = ? AND target_id = ?) OR (target_type = 'song' AND target_id = ?)))
-                      THEN 'notice' ELSE 'own' END,
-                 ?`,
+          SELECT MAX(id), ?, ?, ?, ?, ?, ?, ?, ?, ? FROM moderation_actions
+          WHERE target_type = ? AND target_id = ? AND action = 'takedown'`,
     params: [
-      target.type, target.id,
       uploaderId, uploadersName(target), target.type === "comment" ? target.label : null,
-      input.reason, input.ground, input.basis, input.facts,
-      target.type, target.id, adminId,
-      target.type, target.id, target.songId,
-      now,
+      input.reason, input.ground, input.basis, input.facts, input.source, now,
+      target.type, target.id,
     ],
   };
 }

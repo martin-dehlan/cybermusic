@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { CONTACT_EMAIL, NOTICE_TEXT } from "../legal";
 import { NOTICE_CATEGORIES, NOTICE_LIMITS, type NoticeCategory } from "../schemas";
 import { FOCUS } from "./common";
@@ -9,7 +10,7 @@ import { FOCUS } from "./common";
 const INPUT = `w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-base sm:text-sm ${FOCUS}`;
 
 const ERRORS: Record<number, string> = {
-  400: "Something in the form is missing or not valid. Check the link and your email address.",
+  400: "Something in the form is missing or not valid. Check the link, your explanation, your name and your email address.",
   413: "The text is too long. Shorten it, or write to us by email.",
   429: "You sent several notices in a short time. Try again in an hour, or write to us by email.",
   503: "The form can't take more notices today. Write to us by email instead.",
@@ -18,8 +19,6 @@ const FAILED = "The notice could not be sent. Try again, or write to us by email
 
 /** Public notice of illegal content (M6.5): contact address, what happens next, and the form. */
 export function NoticePage() {
-  // Set by "Send a legal notice" in the report dialog. Only fills the field; the sender sees and can change it.
-  const about = useSearchParams().get("about") ?? "";
   const [reference, setReference] = useState<string | null>(null);
   return (
     <div className="w-full max-w-xl mx-auto px-4 py-8 space-y-8">
@@ -34,7 +33,10 @@ export function NoticePage() {
               {NOTICE_TEXT.contact} <ContactLink />
             </p>
           </div>
-          <NoticeForm about={about.slice(0, NOTICE_LIMITS.location)} onSent={setReference} />
+          {/* Only the form waits for the browser (?about=): the rest is in the static page. */}
+          <Suspense fallback={<Skeleton className="h-96" />}>
+            <NoticeForm onSent={setReference} />
+          </Suspense>
           <section className="space-y-2">
             <h2 className="font-semibold">What happens next</h2>
             <ul className="list-disc pl-5 space-y-1 text-sm text-zinc-300">
@@ -63,10 +65,10 @@ function Sent({ reference }: { reference: string }) {
   return (
     <div className="space-y-3">
       <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold focus:outline-none">
-        We received your notice
+        {NOTICE_TEXT.received}
       </h1>
       <p className="text-zinc-300">
-        Its number is <strong className="font-mono text-white">{reference}</strong>. Write it down: you need it if you ask us about this notice.
+        Its number is <strong className="font-mono text-white">{reference}</strong>. {NOTICE_TEXT.keepNumber}
       </p>
       <p className="text-sm text-zinc-300">{NOTICE_TEXT.decision}</p>
       <p className="text-sm text-zinc-300">{NOTICE_TEXT.answer}</p>
@@ -77,7 +79,9 @@ function Sent({ reference }: { reference: string }) {
   );
 }
 
-function NoticeForm({ about, onSent }: { about: string; onSent: (reference: string) => void }) {
+function NoticeForm({ onSent }: { onSent: (reference: string) => void }) {
+  // Set by "Send a legal notice" in the report dialog. Only fills the field; the sender sees and can change it.
+  const about = (useSearchParams().get("about") ?? "").slice(0, NOTICE_LIMITS.location);
   const [category, setCategory] = useState<NoticeCategory | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);

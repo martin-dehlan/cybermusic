@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { NOTICE_CATEGORIES } from "./schemas";
 import { ANSWER_TEXT, answerMail, CONTACT_EMAIL, mailto, NOTICE_TEXT, STATEMENT_TEXT } from "./legal";
 
 const doc = readFileSync("docs/legal/notice-and-action.md", "utf8");
 
 describe("legal texts", () => {
-  it.each([...Object.values(NOTICE_TEXT), ...Object.values(STATEMENT_TEXT), ...Object.values(ANSWER_TEXT), CONTACT_EMAIL])(
+  it.each([...Object.values(NOTICE_TEXT), ...Object.values(STATEMENT_TEXT), ...Object.values(ANSWER_TEXT), ...Object.values(NOTICE_CATEGORIES), CONTACT_EMAIL])(
     "the page for the lawyer has: %s",
     (sentence) => expect(doc).toContain(sentence)
   );

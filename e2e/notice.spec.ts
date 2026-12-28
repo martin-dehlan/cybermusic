@@ -54,6 +54,7 @@ test("a notice from outside, the takedown, the statement and the answer", async 
   await item.getByRole("button", { name: "Take down" }).click();
   const takedown = admin.getByRole("dialog", { name: "Take down" });
   await expect(takedown.getByLabel("It is illegal")).toBeChecked();
+  await expect(takedown.getByLabel("Someone reported it")).toBeChecked();
   await takedown.getByLabel("Which law or rule").fill("Copyright Act, section 16");
   await takedown.getByLabel(/^Why/).fill("The recording is by someone else.");
   await takedown.getByRole("button", { name: "Take down" }).click();
@@ -61,7 +62,7 @@ test("a notice from outside, the takedown, the statement and the answer", async 
 
   await item.getByRole("button", { name: "Answer and close" }).click();
   const closing = admin.getByRole("dialog", { name: `Close notice ${reference}` });
-  await expect(closing.getByLabel("We took the content down.")).toBeChecked();
+  await expect(closing.getByLabel(/^We took the content down/)).toBeChecked();
   await closing.getByLabel(/^Why/).fill("It is your recording.");
   const mail = await closing.getByRole("link", { name: "Write to dee@example.com" }).getAttribute("href");
   expect(mail).toContain(`mailto:dee@example.com?subject=Your%20notice%20${reference}`);
@@ -82,7 +83,7 @@ test("a notice from outside, the takedown, the statement and the answer", async 
   await uploader.getByRole("button", { name: "Notifications" }).click({ timeout: 30_000 });
   await uploader.getByRole("link", { name: /was taken down/ }).click();
   const statement = uploader.getByRole("listitem").filter({ hasText: `Your song "${name}" was taken down` });
-  for (const text of ["Copyright Act, section 16", "The recording is by someone else.", "someone reported it", "in every country", "go to court"])
+  for (const text of ["Copyright Act, section 16", "The recording is by someone else.", "someone reported it", "in any country", "go to court"])
     await expect(statement.getByText(text)).toBeVisible({ timeout: 30_000 });
   await expect(uploader.getByText("Dee Example")).toHaveCount(0); // never who reported it
   await uploader.setViewportSize({ width: 360, height: 780 });
@@ -124,5 +125,5 @@ test("statements page: signed out, empty, and an error with a retry", async ({ p
   await expect(retry).toBeVisible({ timeout: 30_000 });
   await page.unroute("**/api/statements");
   await retry.click();
-  await expect(page.getByText("Nothing of yours was taken down.")).toBeVisible();
+  await expect(page.getByText("There are no decisions about your content here.")).toBeVisible();
 });

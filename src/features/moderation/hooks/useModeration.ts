@@ -51,7 +51,7 @@ export function useModerationList<T>(list: ModerationListName, onAccess: (access
     setAttempt((n) => n + 1);
   }, []);
 
-  /** Adds the entries older than `before`. False when they could not be loaded. */
+  /** Adds the page after the entry `before`. False when they could not be loaded. */
   const loadMore = useCallback(
     async (before: number) => {
       const busy = (loadingMore: boolean) => setState((s) => (s.kind === "ready" ? { ...s, loadingMore } : s));

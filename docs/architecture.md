@@ -96,10 +96,12 @@ stays up when the original is taken down.
 `POST /api/notices` is an open door, so: same origin and JSON only, 32 KB read at most, a strict
 schema, 5 notices per IP and hour and 200 per day from everyone, both counted in D1 (the IP as a
 keyed hash). A notice takes nothing down and is shown to admins only, as plain text; the link in
-it is never clickable. It sends no mail: the address is not verified. An admin answers from their
-own mail program and closes the notice; a trigger lets only admins do that, once.
+it is never clickable. Admins get a notification in the app, one until they read it. The form sends
+no mail: the address is not verified. An admin answers by hand from the contact address and closes
+the notice, or closes it as spam without an answer; a trigger lets only admins do that, once. Open
+notices about a child come first.
 
-A takedown needs a ground (law or rules), which one, and why. `moderate()` stores that in
+A takedown needs a ground (law or rules), which one, why, and whether someone reported it. `moderate()` stores that in
 `statements` in the same batch, and the uploader reads it on `/statements`: their own only, by
 session. The legal wording is in `src/features/moderation/legal.ts`, with the questions for a
 lawyer in `docs/legal/notice-and-action.md`.

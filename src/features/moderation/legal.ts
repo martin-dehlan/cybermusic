@@ -10,30 +10,33 @@ export const NOTICE_TEXT = {
   contact: "Users and authorities can also write to this address:",
   receipt: "You get a number for your notice as soon as you send it.",
   decision: "A person reads your notice and decides whether the content stays. No automated tool decides.",
-  answer: "If you gave an email address, we write to you with the decision and what you can do if you disagree.",
+  answer: "If you gave an email address, we write to you with the decision and what you can do if you disagree. Spam gets no answer.",
   uploader: "If we take something down, we tell its uploader why. We don't tell them who sent the notice, unless the law requires it.",
   privacy: "We use your name and email address only to handle this notice.",
   anonymous: "You can leave out your name and email address, because this is about sexual abuse of a child.",
+  received: "We received your notice",
+  keepNumber: "Write the number down: you need it if you ask us about this notice.",
   goodFaith: "I believe in good faith that what I say in this notice is correct and complete.",
 } as const;
 
 export const STATEMENT_TEXT = {
-  scope: "It is hidden from everyone, in every country. There is no end date.",
+  scope: "It is no longer shown on Cybermusic, in any country. There is no end date.",
   lifted: "This takedown was lifted.",
-  filesDeleted: "Its files were deleted from our storage.",
+  filesDeleted: "We removed its files from the song.",
   sourceNotice: "We looked at it because someone reported it.",
-  sourceOwn: "We found it ourselves. Nobody reported it.",
+  sourceOwn: "We found it ourselves.",
   automation: "A person made this decision. No automated tool found the content or decided about it.",
   redress: "If you think this is wrong, write to us and name the decision number. A person looks at it again. You can also go to court.",
 } as const;
 
 export const ANSWER_TEXT = {
-  removed: "We took the content down.",
+  removed: "We took the content down. It is no longer shown on Cybermusic.",
   kept: "The content stays online.",
   automation: "A person made this decision. No automated tool was used.",
   redress: "If you disagree, reply to this mail and we look at it again. You can also go to court.",
 } as const;
 
+/** Decisions the sender is told. Spam is closed without an answer. */
 export type NoticeOutcome = "removed" | "kept";
 
 /**

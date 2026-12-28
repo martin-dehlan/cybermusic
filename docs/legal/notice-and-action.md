@@ -29,21 +29,32 @@ They live in `src/features/moderation/legal.ts`. A test fails when one is missin
 | Users and authorities can also write to this address: cyb4rmusicclub@gmail.com | Is one mail address enough as the contact point for both? Must the page name the languages we accept? |
 | You get a number for your notice as soon as you send it. | Is a number on the page a confirmation of receipt, or must it be a mail? We send none, because the address is not verified and the form could be used to flood someone's inbox. |
 | A person reads your notice and decides whether the content stays. No automated tool decides. | |
-| If you gave an email address, we write to you with the decision and what you can do if you disagree. | No deadline is promised. Should there be one? |
+| If you gave an email address, we write to you with the decision and what you can do if you disagree. Spam gets no answer. | No deadline is promised. Should there be one? May an admin close obvious spam without an answer? |
 | If we take something down, we tell its uploader why. We don't tell them who sent the notice, unless the law requires it. | When must the uploader learn who sent it (for example in a copyright case)? |
 | We use your name and email address only to handle this notice. | How long may we keep them? Nothing deletes them today. |
 | You can leave out your name and email address, because this is about sexual abuse of a child. | Is the exception worded and limited correctly? |
+| We received your notice | Shown with the number after sending. |
+| Write the number down: you need it if you ask us about this notice. | |
 | I believe in good faith that what I say in this notice is correct and complete. | Is this the statement Art. 16(2)(d) asks for? |
+
+The kinds of content to pick from. Is one missing, or worded wrongly?
+
+- Copyright or related rights
+- Privacy, or use of a name or picture
+- Hate speech or threats
+- Sexual abuse of a child
+- Fraud or scam
+- Something else that is illegal
 
 ### On `/statements`
 
 | Sentence | Question |
 |---|---|
-| It is hidden from everyone, in every country. There is no end date. | Is this enough on territorial scope and duration? |
+| It is no longer shown on Cybermusic, in any country. There is no end date. | Is this enough on territorial scope and duration? See open question 6. |
 | This takedown was lifted. | |
-| Its files were deleted from our storage. | Copies on IPFS that others hold may stay. Must we say so here? |
+| We removed its files from the song. | Says only that. A file can stay in our storage when another song uses it or deleting it failed, and others may hold copies on IPFS. Must we say so here? |
 | We looked at it because someone reported it. | |
-| We found it ourselves. Nobody reported it. | |
+| We found it ourselves. | The admin picks this or the sentence above in each takedown. |
 | A person made this decision. No automated tool found the content or decided about it. | True today. It has to change when a filter is added. |
 | If you think this is wrong, write to us and name the decision number. A person looks at it again. You can also go to court. | Must it name an out-of-court dispute body (Art. 21), or an internal complaint system (Art. 20), or does the exception for small companies apply? |
 
@@ -53,7 +64,7 @@ The admin also writes free text into each statement: which law or rule, and why.
 
 | Sentence | Question |
 |---|---|
-| We took the content down. | |
+| We took the content down. It is no longer shown on Cybermusic. | See open question 6. |
 | The content stays online. | |
 | A person made this decision. No automated tool was used. | |
 | If you disagree, reply to this mail and we look at it again. You can also go to court. | Same question as on `/statements`. |
@@ -70,6 +81,13 @@ The admin also writes free text into each statement: which law or rule, and why.
    or must we, keep them?
 5. **Privacy policy.** Notices hold names and mail addresses of people without an account. The
    policy has to say so.
+
+6. **What a takedown leaves.** It hides the content on the site. Unless the admin also deletes the
+   files, they stay in our storage and open for anyone who has the file's address. Files of a song
+   that may be minted are never deleted. A copy someone made with "Remix" keeps the name and cover
+   and stays up until it is taken down itself. Is that enough, and must the texts say it?
+7. **Who learns of a notice.** Admins get a notification in the app, no mail. If no admin opens the
+   app, the notice waits.
 
 ## What is stored
 

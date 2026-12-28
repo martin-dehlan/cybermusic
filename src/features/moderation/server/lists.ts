@@ -20,6 +20,7 @@ interface QueueRow {
   target_id: number;
   report_count: number;
   last_report_id: number;
+  by_others: number;
   id: number;
   audio_url: string;
   reason: string;
@@ -31,7 +32,8 @@ interface QueueRow {
 export async function listQueue(db: Db, adminId: string): Promise<ModerationList<QueueItem>> {
   const rows = await db.all<QueueRow>(
     `WITH page AS (
-       SELECT target_type, target_id, COUNT(*) AS report_count, MIN(id) AS first_id, MAX(id) AS last_report_id
+       SELECT target_type, target_id, COUNT(*) AS report_count, MIN(id) AS first_id, MAX(id) AS last_report_id,
+              MAX(reporter_id IS NOT ?) AS by_others
        FROM reports
        WHERE action_id IS NULL AND ${READER_IS_ADMIN}
        GROUP BY target_type, target_id
@@ -46,6 +48,7 @@ export async function listQueue(db: Db, adminId: string): Promise<ModerationList
      )
      SELECT * FROM shown WHERE n <= ? ORDER BY first_id, id DESC`,
     adminId,
+    adminId,
     QUEUE_PAGE + 1,
     REPORTS_SHOWN
   );
@@ -57,6 +60,7 @@ export async function listQueue(db: Db, adminId: string): Promise<ModerationList
     const item = items.get(key) ?? {
       target: publicTarget(target),
       reportCount: r.report_count,
+      reportedByOthers: r.by_others === 1,
       lastReportId: r.last_report_id,
       reports: [],
     };

@@ -18,8 +18,7 @@ import {
   type ReportReason,
   type TakedownItem,
 } from "../schemas";
-import { ANSWER_TEXT } from "../legal";
-import { dateTime, FOCUS, reasonText, targetTitle } from "./common";
+import { dateTime, FOCUS, OUTCOMES, reasonText, targetTitle } from "./common";
 import { CloseNoticeDialog } from "./CloseNoticeDialog";
 import { DecisionDialog, type Decision } from "./DecisionDialog";
 
@@ -102,7 +101,7 @@ function Queue({ onAccess, onDecided }: ListProps) {
         retry={retry}
         empty="No open reports."
         keyOf={(i) => `${i.target.type}-${i.target.id}`}
-        render={({ target, reports, reportCount, lastReportId }) => (
+        render={({ target, reports, reportCount, reportedByOthers, lastReportId }) => (
           <>
             <Heading target={target} />
             <Content target={target} />
@@ -111,7 +110,7 @@ function Queue({ onAccess, onDecided }: ListProps) {
               {target.exists && !target.isDown && (
                 <button
                   type="button"
-                  onClick={() => setDecision({ action: "takedown", target, reason: commonReason(reports) })}
+                  onClick={() => setDecision({ action: "takedown", target, reason: commonReason(reports), source: reportedByOthers ? "notice" : undefined })}
                   className={DANGER}
                 >
                   Take down
@@ -141,7 +140,7 @@ const REASON_OF: Record<NoticeCategory, ReportReason> = {
 };
 
 function Notices({ onAccess, onDecided }: ListProps) {
-  const { state, reload, retry } = useList<NoticeItem>("notices", onAccess);
+  const { state, reload, retry, more } = useList<NoticeItem>("notices", onAccess, "Show more");
   const [decision, setDecision] = useState<Decision | null>(null);
   const [closing, setClosing] = useState<NoticeItem | null>(null);
   const closed = useRef(false);
@@ -164,7 +163,7 @@ function Notices({ onAccess, onDecided }: ListProps) {
                 {target?.exists && !target.isDown && (
                   <button
                     type="button"
-                    onClick={() => setDecision({ action: "takedown", target, reason: REASON_OF[notice.category as NoticeCategory], ground: "law" })}
+                    onClick={() => setDecision({ action: "takedown", target, reason: REASON_OF[notice.category as NoticeCategory], ground: "law", source: "notice" })}
                     className={DANGER}
                   >
                     Take down
@@ -177,7 +176,7 @@ function Notices({ onAccess, onDecided }: ListProps) {
             </>
           );
         }}
-        footer={state.kind === "ready" && state.more ? <p className="text-sm text-zinc-400">More notices follow once these are closed.</p> : null}
+        footer={more}
       />
       <Decide decision={decision} close={() => setDecision(null)} reload={reload} onDecided={onDecided} />
       <CloseNoticeDialog
@@ -212,9 +211,9 @@ function ClosedNotices({ onAccess }: ListProps) {
           {notice.closed && (
             <div className="text-sm text-zinc-400 space-y-1">
               <p>
-                Closed by {notice.closed.adminName ?? "an admin"}, {dateTime(notice.closed.at)}. {ANSWER_TEXT[notice.closed.outcome]}
+                Closed by {notice.closed.adminName ?? "an admin"}, {dateTime(notice.closed.at)}. {OUTCOMES[notice.closed.outcome]}
               </p>
-              <p className="whitespace-pre-line break-words">Answer: {notice.closed.answer}</p>
+              {notice.closed.answer && <p className="whitespace-pre-line break-words">Answer: {notice.closed.answer}</p>}
             </div>
           )}
         </>
@@ -311,8 +310,8 @@ function Log({ onAccess }: ListProps) {
   );
 }
 
-/** A list, its "Show older" button, and what its answer says about access. */
-function useList<T>(name: ModerationListName, onAccess: ListProps["onAccess"]) {
+/** A list, its button for the next page, and what its answer says about access. */
+function useList<T>(name: ModerationListName, onAccess: ListProps["onAccess"], moreLabel = "Show older") {
   const { state, reload, retry, loadMore } = useModerationList<T>(name, onAccess);
   const { toast } = useToast();
   const last = state.kind === "ready" ? (state.items.at(-1) as { id?: number } | undefined)?.id : undefined;
@@ -322,11 +321,11 @@ function useList<T>(name: ModerationListName, onAccess: ListProps["onAccess"]) {
         type="button"
         disabled={state.loadingMore}
         onClick={async () => {
-          if (!(await loadMore(last))) toast("Older entries could not be loaded. Try again.", "error");
+          if (!(await loadMore(last))) toast("More entries could not be loaded. Try again.", "error");
         }}
         className={`${BUTTON} disabled:opacity-50`}
       >
-        {state.loadingMore ? "Loading…" : "Show older"}
+        {state.loadingMore ? "Loading…" : moreLabel}
       </button>
     ) : null;
   return { state, reload, retry, more };

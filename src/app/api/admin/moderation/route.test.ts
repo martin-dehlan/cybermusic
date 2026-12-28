@@ -17,7 +17,7 @@ const post = (body: unknown) =>
   POST(new NextRequest(URL_, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }), undefined);
 const signIn = (id: string | null) => mockAuth.mockResolvedValue(id ? { user: { id } } : null);
 const LISTS = ["notices", "reports", "takedowns", "log", "closed_notices"];
-const takedown = { action: "takedown", targetType: "song", targetId: 1, reason: "spam", ground: "rules", basis: "No advertising", facts: "It sells beats." };
+const takedown = { action: "takedown", targetType: "song", targetId: 1, reason: "spam", ground: "rules", basis: "No advertising", facts: "It sells beats.", source: "own" };
 
 beforeEach(async () => {
   reqHeaders = new Headers({ host: "app.example", "sec-fetch-site": "same-origin" });
@@ -58,7 +58,7 @@ describe("/api/admin/moderation", () => {
     expect((await get("list=nonsense")).status).toBe(400);
     expect((await post({ ...takedown, reason: "because" })).status).toBe(400);
     // No takedown without a statement of reasons (M6.5).
-    for (const missing of ["ground", "basis", "facts"]) expect((await post({ ...takedown, [missing]: " " })).status).toBe(400);
+    for (const missing of ["ground", "basis", "facts", "source"]) expect((await post({ ...takedown, [missing]: " " })).status).toBe(400);
     expect((await post({ action: "dismiss", targetType: "song", targetId: 1 })).status).toBe(400); // which reports?
     expect(await (await post(takedown)).json()).toEqual({ files: null });
     expect(await (await get("list=reports")).json()).toEqual({ items: [], more: false });

@@ -11,12 +11,14 @@ import {
   GROUNDS,
   MODERATION_NOTE_MAX,
   REPORT_REASONS,
+  SOURCES,
   type Ground,
   type ModerateInput,
   type ModerateResult,
   type ModerationAction,
   type ModerationTarget,
   type ReportReason,
+  type Source,
 } from "../schemas";
 import { FOCUS_IN_DIALOG as FOCUS, targetTitle } from "./common";
 
@@ -27,6 +29,8 @@ export interface Decision {
   reason?: ReportReason;
   /** Takedown because of a legal notice: preselected. */
   ground?: Ground;
+  /** Takedown: preselected when someone else reported it. */
+  source?: Source;
   /** Dismiss: the newest report on screen. */
   lastReportId?: number;
 }
@@ -75,6 +79,7 @@ function DecisionForm({ decision, onClose, onDone }: { decision: Decision; onClo
   const { toast } = useToast();
   const [reason, setReason] = useState<ReportReason>(decision.reason ?? "copyright");
   const [ground, setGround] = useState<Ground | null>(decision.ground ?? null);
+  const [source, setSource] = useState<Source | null>(decision.source ?? null);
   const [basis, setBasis] = useState("");
   const [facts, setFacts] = useState("");
   const [note, setNote] = useState("");
@@ -83,16 +88,17 @@ function DecisionForm({ decision, onClose, onDone }: { decision: Decision; onClo
   const [error, setError] = useState<string | null>(null);
   const id = useId();
   const copy = COPY[action];
-  const incomplete = action === "takedown" && (!ground || !basis.trim() || !facts.trim());
+  const incomplete = action === "takedown" && (!ground || !source || !basis.trim() || !facts.trim());
   const destructive = action === "takedown" || action === "delete_files";
 
   const send = async () => {
+    if (incomplete) return;
     setSending(true);
     setError(null);
     const at = { targetType: target.type, targetId: target.id, note };
     const input: ModerateInput =
       action === "takedown"
-        ? { action, ...at, reason, ground: ground ?? "rules", basis, facts, deleteFiles, files: target.files }
+        ? { action, ...at, reason, ground: ground!, source: source!, basis, facts, deleteFiles, files: target.files }
         : action === "dismiss"
           ? { action, ...at, lastReportId: decision.lastReportId ?? 0 }
           : action === "delete_files"
@@ -188,6 +194,22 @@ function DecisionForm({ decision, onClose, onDone }: { decision: Decision; onClo
               Say what you found and why it breaks the law or rule. Don&apos;t name who reported it.
             </p>
           </div>
+          <fieldset>
+            <legend className="mb-1 text-sm text-zinc-300">How we came to it (a mail counts as a report)</legend>
+            {(Object.entries(SOURCES) as [Source, string][]).map(([value, text]) => (
+              <label key={value} className="flex items-center gap-3 py-1.5 text-sm cursor-pointer">
+                <input
+                  type="radio"
+                  name={`${id}-source`}
+                  required
+                  checked={source === value}
+                  onChange={() => setSource(value)}
+                  className="h-5 w-5 shrink-0 accent-green-600"
+                />
+                {text}
+              </label>
+            ))}
+          </fieldset>
         </>
       )}
 

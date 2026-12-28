@@ -1,4 +1,5 @@
-import { REPORT_REASONS, type ModerationTarget, type ReportReason } from "../schemas";
+import { ANSWER_TEXT } from "../legal";
+import { REPORT_REASONS, type CloseNoticeInput, type ModerationTarget, type ReportReason } from "../schemas";
 
 const RING = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2";
 export const FOCUS = `${RING} focus-visible:ring-offset-black`;
@@ -14,3 +15,10 @@ export function targetTitle(t: ModerationTarget): string {
 export const reasonText = (reason: string) => REPORT_REASONS[reason as ReportReason] ?? reason;
 
 export const dateTime = (s: number) => new Date(s * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** How a notice was decided, as admins see it. */
+export const OUTCOMES: Record<CloseNoticeInput["outcome"], string> = {
+  removed: ANSWER_TEXT.removed,
+  kept: ANSWER_TEXT.kept,
+  spam: "It is spam. Nobody gets an answer.",
+};

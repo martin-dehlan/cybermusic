@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/lib/db";
 import { memoryDb } from "@/lib/testing/memory-db";
-import { createNoticeSchema, NOTICE_LIMITS, type CreateNoticeInput } from "../schemas";
+import { exportAccount } from "@/features/account/server/export-account";
+import { closeNoticeSchema, createNoticeSchema, NOTICE_LIMITS, type CreateNoticeInput } from "../schemas";
 import { closeNotice, createNotice, listNotices, NOTICES_PER_DAY, NOTICES_PER_HOUR, parseLocation } from "./notices";
 
 const NOW = 1_800_000_000;
@@ -128,10 +129,31 @@ describe("the admin's list", () => {
     expect((await listNotices(db, "root", false)).items).toHaveLength(1);
   });
 
-  it("changes nothing by itself: the song stays up, and nobody is told", async () => {
+  it("changes nothing by itself: the song stays up, and its uploader is not told", async () => {
     await send();
     expect(await db.all("SELECT id FROM visible_songs WHERE id = 1")).toHaveLength(1);
-    expect(await db.all("SELECT * FROM notifications")).toEqual([]);
+    expect(await db.all("SELECT * FROM notifications WHERE user_id = 'ada'")).toEqual([]);
+  });
+
+  it("tells the admins once until they have read it", async () => {
+    const told = () => db.all("SELECT user_id, type FROM notifications");
+    await send();
+    await send();
+    expect(await told()).toEqual([{ user_id: "root", type: "legal_notice" }]);
+    await db.run("UPDATE notifications SET read = 1");
+    await send();
+    expect(await told()).toHaveLength(2);
+  });
+
+  it("has every open notice on some page, those about a child first", async () => {
+    for (let i = 0; i < 45; i++) await send(i === 7 || i === 44 ? { category: "child" } : {}, `198.51.100.${i}`);
+    const ids: number[] = [];
+    for (let more = true; more; ) {
+      const list = await listNotices(db, "root", false, ids.at(-1));
+      ids.push(...list.items.map((n) => n.id));
+      more = list.more;
+    }
+    expect(ids).toEqual([8, 45, ...Array.from({ length: 45 }, (_, i) => i + 1).filter((id) => id !== 8 && id !== 45)]);
   });
 
   it("gives the text back as it came, with the target", async () => {
@@ -163,12 +185,35 @@ describe("closing", () => {
     await expect(close("root", 99)).rejects.toMatchObject({ status: 409 });
   });
 
+  it("needs an answer, except for spam, which gets none", async () => {
+    const ok = (outcome: string, answer: string) => closeNoticeSchema.safeParse({ id: 1, outcome, answer }).success;
+    expect([ok("kept", " "), ok("removed", ""), ok("spam", "Why"), ok("spam", ""), ok("kept", "Why")]).toEqual([false, false, false, true, true]);
+    await send();
+    await closeNotice(db, "root", { id: 1, outcome: "spam", answer: "" }, NOW + 9);
+    expect((await listNotices(db, "root", true)).items).toMatchObject([{ closed: { outcome: "spam", answer: "" } }]);
+  });
+
+  it("is in the admin's own export, without the sender", async () => {
+    await send();
+    await close("root");
+    expect((await exportAccount(db, "root"))!.closedNotices).toEqual([
+      { reference: expect.any(String), outcome: "kept", answer: "The licence allows it.", closedAt: NOW + 9 },
+    ]);
+  });
+
+  it("a notice cannot start closed", async () => {
+    await expect(
+      db.run("INSERT INTO notices (reference, category, location, explanation, created_at, closed_at) VALUES ('N', 'other', 'x', 'x', 1, 1)")
+    ).rejects.toThrow("a notice starts open");
+  });
+
   it("the database refuses anyone but an admin, and a second decision", async () => {
     await send();
     await expect(close("ada")).rejects.toMatchObject({ status: 403 });
     await expect(db.run("UPDATE notices SET outcome = 'kept'")).rejects.toThrow("moderation: admins only");
     await close("root");
     await expect(db.run("UPDATE notices SET outcome = 'removed'")).rejects.toThrow("moderation: admins only");
+    await db.run("DELETE FROM notifications");
     await db.run("DELETE FROM users WHERE id = 'root'");
     expect(await db.first("SELECT closed_by, outcome FROM notices")).toEqual({ closed_by: null, outcome: "kept" });
   });

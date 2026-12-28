@@ -13,6 +13,9 @@ interface Notification {
   createdAt: number;
 }
 
+/** Where a notification leads when it is not to its song. */
+const PAGES: Record<string, string> = { moderation_takedown: "/statements", legal_notice: "/admin" };
+
 export function NotificationBell() {
   const { userId, isLoggedIn } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -104,7 +107,7 @@ export function NotificationBell() {
                 notifications.slice(0, 20).map((n) => (
                   <Link
                     key={n.id}
-                    href={n.type === "moderation_takedown" ? "/statements" : n.songId ? `/song/${n.songId}` : "#"}
+                    href={PAGES[n.type] ?? (n.songId ? `/song/${n.songId}` : "#")}
                     onClick={() => setOpen(false)}
                     className={`block px-4 py-3 border-b border-zinc-800/50 hover:bg-zinc-800/50 transition ${
                       !n.read ? "bg-zinc-800/30" : ""

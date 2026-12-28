@@ -13,8 +13,8 @@ CREATE TABLE IF NOT EXISTS notices (
   created_at INTEGER NOT NULL,
   closed_at INTEGER,                     -- NULL = open
   closed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
-  outcome TEXT CHECK (outcome IN ('removed', 'kept')),
-  answer TEXT                            -- the reasons the sender is given
+  outcome TEXT CHECK (outcome IN ('removed', 'kept', 'spam')),
+  answer TEXT                            -- the reasons the sender is given; empty for spam
 );
 CREATE INDEX IF NOT EXISTS idx_notices_closed ON notices(closed_at, id);
 CREATE INDEX IF NOT EXISTS idx_notices_created ON notices(created_at);
@@ -30,7 +30,14 @@ BEGIN
   SELECT RAISE(ABORT, 'moderation: admins only');
 END;
 
--- Notices per client and hour. The IP is stored as an HMAC and the row goes after a day.
+CREATE TRIGGER IF NOT EXISTS notices_start_open
+BEFORE INSERT ON notices
+WHEN NEW.closed_at IS NOT NULL OR NEW.closed_by IS NOT NULL OR NEW.outcome IS NOT NULL OR NEW.answer IS NOT NULL
+BEGIN
+  SELECT RAISE(ABORT, 'moderation: a notice starts open');
+END;
+
+-- Notices per client and hour. The IP is stored as an HMAC; the next notice after a day deletes the row.
 CREATE TABLE IF NOT EXISTS notice_ip_sends (
   ip_hash TEXT PRIMARY KEY,
   window_start INTEGER NOT NULL,
@@ -51,3 +58,10 @@ CREATE TABLE IF NOT EXISTS statements (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_statements_user ON statements(user_id);
+
+-- What the uploader was told stays as it was told.
+CREATE TRIGGER IF NOT EXISTS statements_no_update
+BEFORE UPDATE ON statements
+BEGIN
+  SELECT RAISE(ABORT, 'moderation: a statement cannot be changed');
+END;

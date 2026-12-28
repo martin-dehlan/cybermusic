@@ -6,7 +6,6 @@ import { deleteAccount } from "@/features/account/server/delete-account";
 import { exportAccount } from "@/features/account/server/export-account";
 import type { ModerateInput } from "../schemas";
 import { moderate } from "./moderate";
-import { createNotice } from "./notices";
 import { createReport } from "./reports";
 import { listStatements } from "./statements";
 
@@ -27,7 +26,7 @@ beforeEach(async () => {
 });
 
 type Type = ModerateInput["targetType"];
-const takedown = (targetType: Type) =>
+const takedown = (targetType: Type, source: "notice" | "own" = "notice") =>
   moderate(
     db,
     pinata,
@@ -40,6 +39,7 @@ const takedown = (targetType: Type) =>
       ground: "law",
       basis: "Copyright Act, section 16",
       facts: "The recording is by someone else.",
+      source,
       note: "Cy sent proof",
       deleteFiles: false,
     },
@@ -47,14 +47,6 @@ const takedown = (targetType: Type) =>
   );
 const restore = (targetType: Type) => moderate(db, pinata, "root", { action: "restore", targetType, targetId: 1 }, NOW + 20);
 const report = (by: string, targetType: Type) => createReport(db, by, { targetType, targetId: 1, reason: "spam" }, NOW);
-const notice = (path: string) =>
-  createNotice(
-    db,
-    { ip: "203.0.113.1", secret: "s" },
-    "app.example",
-    { category: "copyright", location: `https://app.example${path}`, explanation: "This is my recording.", name: "Dee", email: "dee@example.com", goodFaith: true },
-    NOW
-  );
 const of = async (user: string) => (await listStatements(db, user)).items;
 
 describe("the statement of reasons", () => {
@@ -101,18 +93,17 @@ describe("the statement of reasons", () => {
     expect(await of("bob")).toMatchObject([{ filesDeleted: true }, { filesDeleted: false }]);
   });
 
-  it.each([
-    ["nobody reported it", async () => {}, "own"],
-    ["only the admin reported it", () => report("root", "track"), "own"],
-    ["only another part was reported", () => report("cy", "comment"), "own"],
-    ["a user reported it", () => report("cy", "track"), "notice"],
-    ["a legal notice named it", () => notice("/song/1?track=1"), "notice"],
-    ["a legal notice named its song", () => notice("/song/1"), "notice"],
-    ["a legal notice named another part", () => notice("/song/1?comment=1"), "own"],
-  ] as const)("source when %s", async (_name, before, source) => {
-    await before();
+  it("says how we came to it in the admin's words, whatever is in the queue", async () => {
+    await report("cy", "track");
+    await takedown("track", "own");
+    await takedown("song", "notice");
+    expect(await of("bob")).toMatchObject([{ source: "own" }]);
+    expect(await of("ada")).toMatchObject([{ source: "notice" }]);
+  });
+
+  it("cannot be changed afterwards", async () => {
     await takedown("track");
-    expect(await of("bob")).toMatchObject([{ source }]);
+    await expect(db.run("UPDATE statements SET facts = 'x'")).rejects.toThrow("a statement cannot be changed");
   });
 
   it("is not written when the takedown fails", async () => {
@@ -123,7 +114,7 @@ describe("the statement of reasons", () => {
 
   it("is in the account export, and goes with the account", async () => {
     await takedown("track");
-    expect((await exportAccount(db, "bob"))!.statements).toMatchObject([{ decision: 1, basis: "Copyright Act, section 16", source: "own" }]);
+    expect((await exportAccount(db, "bob"))!.statements).toMatchObject([{ decision: 1, basis: "Copyright Act, section 16", source: "notice" }]);
     await deleteAccount(db, pinata, "bob", NOW + 20);
     expect(await db.all("SELECT * FROM statements")).toEqual([]);
   });

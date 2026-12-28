@@ -41,11 +41,15 @@ export const GROUNDS = { law: "It is illegal", rules: "It breaks our rules" } as
 export type Ground = keyof typeof GROUNDS;
 export const BASIS_MAX = 200;
 export const FACTS_MAX = 1000;
+/** How we came to it, as the uploader is told. Only the admin knows: a report may have come by mail. */
+export const SOURCES = { notice: "Someone reported it", own: "We found it ourselves" } as const;
+export type Source = keyof typeof SOURCES;
 /** The statement of reasons the uploader reads: no takedown without one. */
 const statement = {
   ground: z.enum(["law", "rules"]),
   basis: z.string().trim().min(1).max(BASIS_MAX),
   facts: z.string().trim().min(1).max(FACTS_MAX),
+  source: z.enum(["notice", "own"]),
 };
 /** `files` of the target as the admin saw it: only those are deleted, or nothing is (409). */
 const files = z.string().max(100_000);
@@ -67,7 +71,7 @@ export type ModerationListName = (typeof MODERATION_LISTS)[number];
 
 export const moderationQuerySchema = z.object({
   list: z.enum(MODERATION_LISTS),
-  /** Takedowns, log and closed notices: only entries older than this id. */
+  /** The id of the last entry on screen: the page after it. Not for reports. */
   before: z.coerce.number().int().positive().optional(),
 });
 
@@ -107,6 +111,8 @@ export interface ReportEntry {
 export interface QueueItem {
   target: ModerationTarget;
   reportCount: number;
+  /** Someone other than the admin who reads this reported it. */
+  reportedByOthers: boolean;
   lastReportId: number;
   /** The newest ones; `reportCount` counts all. */
   reports: ReportEntry[];
@@ -184,11 +190,14 @@ export const createNoticeSchema = z
   .refine((n) => n.category === "child" || !!n.email, { path: ["email"], message: "Give an email address" });
 export type CreateNoticeInput = z.infer<typeof createNoticeSchema>;
 
-export const closeNoticeSchema = z.strictObject({
-  id: z.number().int().positive(),
-  outcome: z.enum(["removed", "kept"]),
-  answer: text(NOTICE_LIMITS.answer).min(1),
-});
+export const closeNoticeSchema = z
+  .strictObject({
+    id: z.number().int().positive(),
+    outcome: z.enum(["removed", "kept", "spam"]),
+    answer: text(NOTICE_LIMITS.answer),
+  })
+  // Spam gets no answer; everything else needs one.
+  .refine((n) => (n.outcome === "spam") === (n.answer === ""), { path: ["answer"], message: "Say why" });
 export type CloseNoticeInput = z.infer<typeof closeNoticeSchema>;
 
 /** A notice as admins see it. */
@@ -217,7 +226,7 @@ export interface StatementItem {
   ground: Ground;
   basis: string;
   facts: string;
-  source: "notice" | "own";
+  source: Source;
   inForce: boolean;
   filesDeleted: boolean;
   createdAt: number;
