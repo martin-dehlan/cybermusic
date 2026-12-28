@@ -29,7 +29,7 @@ src/
       engine/          framework-free AudioEngine on Tone.js (transport, tempo, clips); React via hooks/useAudioEngine
     slot-machine/      instrument picker and matching
     social/            comments, notifications
-    moderation/        reports of songs, tracks and comments, the admin page (/admin) and its log
+    moderation/        reports of songs, tracks and comments, legal notices (/notice), the admin page (/admin) and its log
     storage/           uploads (IPFS)
     web3/              wallet config, SIWE signing, contract hooks, mint UI; lazy.tsx = the only entry to wallet UI (eslint-enforced)
   lib/                 shared platform; never imports from features/
@@ -89,6 +89,20 @@ leaves their entries without an id.
 or taken-down content shows up again. `src/features/moderation/visible.test.ts` fails on a query
 in `src/app` that does. Known gap: a fork copies the name and cover and records no parent, so it
 stays up when the original is taken down.
+
+## Legal notices and statements of reasons
+
+`/notice` (M6.5) takes notices of illegal content from anyone, with or without an account.
+`POST /api/notices` is an open door, so: same origin and JSON only, 32 KB read at most, a strict
+schema, 5 notices per IP and hour and 200 per day from everyone, both counted in D1 (the IP as a
+keyed hash). A notice takes nothing down and is shown to admins only, as plain text; the link in
+it is never clickable. It sends no mail: the address is not verified. An admin answers from their
+own mail program and closes the notice; a trigger lets only admins do that, once.
+
+A takedown needs a ground (law or rules), which one, and why. `moderate()` stores that in
+`statements` in the same batch, and the uploader reads it on `/statements`: their own only, by
+session. The legal wording is in `src/features/moderation/legal.ts`, with the questions for a
+lawyer in `docs/legal/notice-and-action.md`.
 
 ## Server bundle and CPU (Workers Free)
 

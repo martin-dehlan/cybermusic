@@ -45,8 +45,24 @@ export function ReportDialog({ target, onClose }: ReportDialogProps) {
             </a>
           </p>
         ))}
+      {target && (
+        <p className="mt-4 border-t border-zinc-800 pt-4 text-sm text-zinc-400">
+          Is it illegal?{" "}
+          <a href={noticeLink(target)} className={`underline hover:text-white ${FOCUS}`}>
+            Send a legal notice
+          </a>
+          , with or without an account.
+        </p>
+      )}
     </Dialog>
   );
+}
+
+/** The notice form (M6.5) with the exact place filled in. The dialog only opens on a song's page. */
+function noticeLink({ type, id }: ReportTarget): string {
+  const at = new URL(window.location.pathname, window.location.origin);
+  if (type !== "song") at.searchParams.set(type, String(id));
+  return `/notice?about=${encodeURIComponent(at.href)}`;
 }
 
 function ReportForm({ target, onClose }: { target: ReportTarget; onClose: () => void }) {

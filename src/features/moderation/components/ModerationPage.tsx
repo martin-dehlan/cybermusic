@@ -6,15 +6,34 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { attachGatewayFallback } from "@/features/storage/gateway";
 import { useModerationList, type ListState } from "../hooks/useModeration";
-import type { ActionEntry, ModerationListName, ModerationTarget, QueueItem, ReportEntry, ReportReason, TakedownItem } from "../schemas";
+import {
+  NOTICE_CATEGORIES,
+  type ActionEntry,
+  type ModerationListName,
+  type ModerationTarget,
+  type NoticeCategory,
+  type NoticeItem,
+  type QueueItem,
+  type ReportEntry,
+  type ReportReason,
+  type TakedownItem,
+} from "../schemas";
+import { ANSWER_TEXT } from "../legal";
 import { dateTime, FOCUS, reasonText, targetTitle } from "./common";
+import { CloseNoticeDialog } from "./CloseNoticeDialog";
 import { DecisionDialog, type Decision } from "./DecisionDialog";
 
-const TABS: Record<ModerationListName, string> = { reports: "Open reports", takedowns: "Taken down", log: "Log" };
+const TABS: Record<ModerationListName, string> = {
+  reports: "Open reports",
+  notices: "Legal notices",
+  takedowns: "Taken down",
+  log: "Log",
+  closed_notices: "Closed notices",
+};
 const BUTTON = `px-3 py-1.5 border border-zinc-700 rounded-lg text-sm hover:bg-zinc-800 transition ${FOCUS}`;
 const DANGER = `px-3 py-1.5 border border-red-900 text-red-400 rounded-lg text-sm hover:bg-red-950 transition ${FOCUS}`;
 
-/** The admin's page (M6.4): open reports, what is down, and the log of decisions. */
+/** The admin's page (M6.4): legal notices (M6.5), open reports, what is down, and the log of decisions. */
 export function ModerationPage({ notFound }: { /** Shown to everyone who is not an admin. */ notFound: ReactNode }) {
   const [tab, setTab] = useState<ModerationListName>("reports");
   const [access, setAccess] = useState<"unknown" | "signedOut" | "denied" | "ok">("unknown");
@@ -62,6 +81,8 @@ export function ModerationPage({ notFound }: { /** Shown to everyone who is not 
       {tab === "reports" && <Queue {...shared} />}
       {tab === "takedowns" && <Takedowns {...shared} />}
       {tab === "log" && <Log {...shared} />}
+      {tab === "notices" && <Notices {...shared} />}
+      {tab === "closed_notices" && <ClosedNotices {...shared} />}
     </div>
   );
 }
@@ -105,6 +126,129 @@ function Queue({ onAccess, onDecided }: ListProps) {
         footer={state.kind === "ready" && state.more ? <p className="text-sm text-zinc-400">More reports follow once these are handled.</p> : null}
       />
       <Decide decision={decision} close={() => setDecision(null)} reload={reload} onDecided={onDecided} />
+    </>
+  );
+}
+
+/** The nearest takedown reason, as a preset. */
+const REASON_OF: Record<NoticeCategory, ReportReason> = {
+  copyright: "copyright",
+  privacy: "other",
+  hate: "abuse",
+  child: "sexual",
+  fraud: "spam",
+  other: "other",
+};
+
+function Notices({ onAccess, onDecided }: ListProps) {
+  const { state, reload, retry } = useList<NoticeItem>("notices", onAccess);
+  const [decision, setDecision] = useState<Decision | null>(null);
+  const [closing, setClosing] = useState<NoticeItem | null>(null);
+  const closed = useRef(false);
+  return (
+    <>
+      <List
+        state={state}
+        retry={retry}
+        empty="No open notices."
+        keyOf={(n) => n.id}
+        render={(notice) => {
+          const { target } = notice;
+          return (
+            <>
+              <Notice notice={notice} />
+              {target?.exists && !target.isDown && target.type === "song" && (
+                <p className="text-sm text-zinc-400">To take down only a track or a comment, open the song and report it there.</p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {target?.exists && !target.isDown && (
+                  <button
+                    type="button"
+                    onClick={() => setDecision({ action: "takedown", target, reason: REASON_OF[notice.category as NoticeCategory], ground: "law" })}
+                    className={DANGER}
+                  >
+                    Take down
+                  </button>
+                )}
+                <button type="button" onClick={() => setClosing(notice)} className={BUTTON}>
+                  Answer and close
+                </button>
+              </div>
+            </>
+          );
+        }}
+        footer={state.kind === "ready" && state.more ? <p className="text-sm text-zinc-400">More notices follow once these are closed.</p> : null}
+      />
+      <Decide decision={decision} close={() => setDecision(null)} reload={reload} onDecided={onDecided} />
+      <CloseNoticeDialog
+        notice={closing}
+        onDone={() => {
+          closed.current = true;
+          setClosing(null);
+          reload();
+        }}
+        // Runs once more after the dialog has closed, like in Decide.
+        onClose={() => {
+          setClosing(null);
+          if (closed.current) onDecided();
+          closed.current = false;
+        }}
+      />
+    </>
+  );
+}
+
+function ClosedNotices({ onAccess }: ListProps) {
+  const { state, retry, more } = useList<NoticeItem>("closed_notices", onAccess);
+  return (
+    <List
+      state={state}
+      retry={retry}
+      empty="No closed notices."
+      keyOf={(n) => n.id}
+      render={(notice) => (
+        <>
+          <Notice notice={notice} />
+          {notice.closed && (
+            <div className="text-sm text-zinc-400 space-y-1">
+              <p>
+                Closed by {notice.closed.adminName ?? "an admin"}, {dateTime(notice.closed.at)}. {ANSWER_TEXT[notice.closed.outcome]}
+              </p>
+              <p className="whitespace-pre-line break-words">Answer: {notice.closed.answer}</p>
+            </div>
+          )}
+        </>
+      )}
+      footer={more}
+    />
+  );
+}
+
+/** What came in, as plain text: the link the sender gave is never made clickable. */
+function Notice({ notice }: { notice: NoticeItem }) {
+  const { target } = notice;
+  return (
+    <>
+      <div className="text-sm">
+        <p className="font-medium">
+          {NOTICE_CATEGORIES[notice.category as NoticeCategory] ?? notice.category}{" "}
+          <span className="font-normal text-zinc-400">
+            <span className="font-mono">{notice.reference}</span>, {dateTime(notice.createdAt)}
+          </span>
+        </p>
+        <p className="text-zinc-400 break-words">From {[notice.name, notice.email].filter(Boolean).join(", ") || "someone who gave no name"}</p>
+        <p className="text-zinc-400 break-all">Link given: {notice.location}</p>
+      </div>
+      <p className="text-sm text-zinc-300 whitespace-pre-line break-words">{notice.explanation}</p>
+      {target ? (
+        <>
+          <Heading target={target} />
+          <Content target={target} />
+          {target.isDown && <p className="text-sm text-zinc-400">This is taken down now.</p>}
+        </>
+      ) : (
+        <p className="text-sm text-zinc-400">The link is not a song, track or comment here. Look for it by hand before you open the link.</p>
+      )}
     </>
   );
 }
@@ -324,6 +468,7 @@ function Facts({ entry, verb }: { entry: ActionEntry; verb: string }) {
   return (
     <div className="text-sm text-zinc-400 space-y-1">
       <p>
+        {entry.action === "takedown" && `No. ${entry.id}: `}
         {verb} by {entry.adminName ?? "an admin"}, {dateTime(entry.createdAt)}
       </p>
       {entry.reason && <p>Reason: {reasonText(entry.reason)}</p>}

@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Locator } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { sessionCookie, sessionHeaders, setAdmin } from "./auth";
 import { uploadAudio } from "./upload-helpers";
@@ -12,6 +12,8 @@ test.describe.configure({ timeout: 120_000 });
 
 const json = { "content-type": "application/json" };
 const API = "/api/admin/moderation";
+/** The statement of reasons every takedown needs (M6.5). */
+const WHY = { ground: "law", basis: "Copyright Act", facts: "It is someone else's recording." };
 
 /** A song by a new user with a Bass recording, an open Drums track and a comment; each reported once. */
 async function reportedSong(request: APIRequestContext) {
@@ -36,6 +38,12 @@ async function reportedSong(request: APIRequestContext) {
   return { ownerId, owner, name, songId, trackId, drumsId, commentId, ipfsUrl };
 }
 
+async function fillWhy(dialog: Locator) {
+  await dialog.getByLabel("It is illegal").check();
+  await dialog.getByLabel("Which law or rule").fill(WHY.basis);
+  await dialog.getByLabel(/^Why/).fill(WHY.facts);
+}
+
 async function admin() {
   const id = randomUUID();
   setAdmin(id);
@@ -45,9 +53,9 @@ async function admin() {
 test("moderation API: a normal user gets nothing, with the role it works, without it again it stops", async ({ request }) => {
   const { songId, owner } = await reportedSong(request);
   const { id, headers } = await admin();
-  const takedown = { action: "takedown", targetType: "song", targetId: songId, reason: "copyright" };
+  const takedown = { action: "takedown", targetType: "song", targetId: songId, reason: "copyright", ...WHY };
   const tryAll = async (h: Record<string, string>) => [
-    ...(await Promise.all(["reports", "takedowns", "log"].map((l) => request.get(`${API}?list=${l}`, { headers: h })))),
+    ...(await Promise.all(["notices", "reports", "takedowns", "log", "closed_notices"].map((l) => request.get(`${API}?list=${l}`, { headers: h })))),
     await request.post(API, { headers: h, data: takedown }),
   ];
   for (const [h, status, error] of [
@@ -80,10 +88,10 @@ test("taken-down content is gone from every public route, for its owner too", as
   const ids = async (url: string) => ((await read(url)) as { id: number }[]).map((r) => r.id);
   const upload = { ipfsUrl, rightsVersion: LICENCE_VERSION };
 
-  await decide({ action: "takedown", targetType: "comment", targetId: commentId, reason: "spam" });
+  await decide({ action: "takedown", targetType: "comment", targetId: commentId, reason: "spam", ...WHY });
   expect(await ids(`/api/songs/${songId}/comments`)).toEqual([]);
 
-  expect(await decide({ action: "takedown", targetType: "track", targetId: trackId, reason: "copyright", deleteFiles: true, files: ipfsUrl })).toEqual({
+  expect(await decide({ action: "takedown", targetType: "track", targetId: trackId, reason: "copyright", ...WHY, deleteFiles: true, files: ipfsUrl })).toEqual({
     files: { deleted: 1, keptInUse: 0, failed: 0 },
   });
   expect((await request.get(ipfsUrl)).status()).toBe(404);
@@ -92,7 +100,7 @@ test("taken-down content is gone from every public route, for its owner too", as
   expect((await request.put(`/api/tracks/${trackId}/upload`, { headers: owner, data: upload })).status()).toBe(404);
   expect((await request.delete(`/api/tracks/${trackId}`, { headers: owner })).status()).toBe(404);
 
-  await decide({ action: "takedown", targetType: "song", targetId: songId, reason: "copyright" });
+  await decide({ action: "takedown", targetType: "song", targetId: songId, reason: "copyright", ...WHY });
   expect(await ids("/api/songs")).not.toContain(songId);
   expect(await ids(`/api/songs?creator=${ownerId}`)).toEqual([]);
   expect(await ids("/api/tracks")).not.toContain(drumsId);
@@ -166,6 +174,8 @@ test("admin page: dismiss, take down with files, restore, log", async ({ page, c
   await expect(dialog.getByRole("checkbox")).not.toBeChecked(); // deleting files is a choice
   await dialog.getByRole("checkbox").check();
   await dialog.getByLabel(/^Note/).fill("Label sent proof");
+  await expect(dialog.getByRole("button", { name: "Take down" })).toBeDisabled(); // not without reasons
+  await fillWhy(dialog);
   await dialog.getByRole("button", { name: "Take down" }).click();
   await expect(track).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Moderation" })).toBeFocused();
@@ -190,7 +200,7 @@ test("admin page: dismiss, take down with files, restore, log", async ({ page, c
 
   // Phone width: nothing scrolls sideways.
   await page.setViewportSize({ width: 360, height: 780 });
-  for (const tab of ["Open reports", "Taken down", "Log"]) {
+  for (const tab of ["Legal notices", "Open reports", "Taken down", "Log", "Closed notices"]) {
     await page.getByRole("button", { name: tab, exact: true }).click();
     await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
@@ -240,6 +250,7 @@ test("admin page: a failed decision stays open, a failed list can be retried", a
   const dialog = page.getByRole("dialog", { name: "Take down" });
   await expect(dialog.getByRole("checkbox")).toBeDisabled(); // may be minted: the files stay
   await dialog.getByLabel(/^Note/).fill("Half written");
+  await fillWhy(dialog);
   await dialog.getByRole("button", { name: "Take down" }).click();
   await expect(dialog.getByRole("alert")).toHaveText(/changed in the meantime/);
   await expect(dialog.getByLabel(/^Note/)).toHaveValue("Half written");

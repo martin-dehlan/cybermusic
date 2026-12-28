@@ -8,7 +8,7 @@ import { loadTargets, publicTarget } from "./targets";
  * reader itself: for anyone who is not an admin right now it finds no rows, even if a route
  * forgot requireAdmin().
  */
-const READER_IS_ADMIN = "EXISTS (SELECT 1 FROM users me WHERE me.id = ? AND me.is_admin = 1)";
+export const READER_IS_ADMIN = "EXISTS (SELECT 1 FROM users me WHERE me.id = ? AND me.is_admin = 1)";
 
 export const QUEUE_PAGE = 20;
 export const LOG_PAGE = 30;
@@ -85,7 +85,7 @@ interface ActionRow {
 
 const ACTION_COLUMNS =
   "a.id, a.action, a.target_type, a.target_id, u.name AS admin_name, a.reason, a.note, a.created_at";
-const NEWEST = Number.MAX_SAFE_INTEGER;
+export const NEWEST = Number.MAX_SAFE_INTEGER;
 
 /** Everything admins did, newest first. */
 export async function listLog(db: Db, adminId: string, before = NEWEST): Promise<ModerationList<ActionEntry>> {
@@ -152,4 +152,4 @@ const entry = (r: ActionRow, target: ActionEntry["target"]): ActionEntry => ({
 });
 
 /** The queries read one row more than a page, to know whether there is more. */
-const page = <T>(items: T[], size: number): ModerationList<T> => ({ items: items.slice(0, size), more: items.length > size });
+export const page = <T>(items: T[], size: number): ModerationList<T> => ({ items: items.slice(0, size), more: items.length > size });

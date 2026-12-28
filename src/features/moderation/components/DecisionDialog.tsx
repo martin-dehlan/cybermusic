@@ -6,8 +6,12 @@ import { useToast } from "@/components/ui/Toast";
 import { IPFS_DELETE_NOTE } from "@/features/storage/schemas";
 import { sendDecision } from "../hooks/useModeration";
 import {
+  BASIS_MAX,
+  FACTS_MAX,
+  GROUNDS,
   MODERATION_NOTE_MAX,
   REPORT_REASONS,
+  type Ground,
   type ModerateInput,
   type ModerateResult,
   type ModerationAction,
@@ -21,6 +25,8 @@ export interface Decision {
   target: ModerationTarget;
   /** Takedown: what the reports say, preselected. */
   reason?: ReportReason;
+  /** Takedown because of a legal notice: preselected. */
+  ground?: Ground;
   /** Dismiss: the newest report on screen. */
   lastReportId?: number;
 }
@@ -68,12 +74,16 @@ function DecisionForm({ decision, onClose, onDone }: { decision: Decision; onClo
   const { action, target } = decision;
   const { toast } = useToast();
   const [reason, setReason] = useState<ReportReason>(decision.reason ?? "copyright");
+  const [ground, setGround] = useState<Ground | null>(decision.ground ?? null);
+  const [basis, setBasis] = useState("");
+  const [facts, setFacts] = useState("");
   const [note, setNote] = useState("");
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const id = useId();
   const copy = COPY[action];
+  const incomplete = action === "takedown" && (!ground || !basis.trim() || !facts.trim());
   const destructive = action === "takedown" || action === "delete_files";
 
   const send = async () => {
@@ -82,7 +92,7 @@ function DecisionForm({ decision, onClose, onDone }: { decision: Decision; onClo
     const at = { targetType: target.type, targetId: target.id, note };
     const input: ModerateInput =
       action === "takedown"
-        ? { action, ...at, reason, deleteFiles, files: target.files }
+        ? { action, ...at, reason, ground: ground ?? "rules", basis, facts, deleteFiles, files: target.files }
         : action === "dismiss"
           ? { action, ...at, lastReportId: decision.lastReportId ?? 0 }
           : action === "delete_files"
@@ -123,10 +133,62 @@ function DecisionForm({ decision, onClose, onDone }: { decision: Decision; onClo
                 onChange={() => setReason(value)}
                 className="h-5 w-5 shrink-0 accent-green-600"
               />
-              {value === "other" ? "Something else (no reason is named)" : text}
+              {text}
             </label>
           ))}
         </fieldset>
+      )}
+
+      {action === "takedown" && (
+        <>
+          <fieldset>
+            <legend className="mb-1 text-sm text-zinc-300">What the decision rests on</legend>
+            {(Object.entries(GROUNDS) as [Ground, string][]).map(([value, text]) => (
+              <label key={value} className="flex items-center gap-3 py-1.5 text-sm cursor-pointer">
+                <input
+                  type="radio"
+                  name={`${id}-ground`}
+                  required
+                  checked={ground === value}
+                  onChange={() => setGround(value)}
+                  className="h-5 w-5 shrink-0 accent-green-600"
+                />
+                {text}
+              </label>
+            ))}
+          </fieldset>
+          <div>
+            <label htmlFor={`${id}-basis`} className="mb-1 block text-sm text-zinc-300">
+              Which law or rule
+            </label>
+            <input
+              id={`${id}-basis`}
+              value={basis}
+              onChange={(e) => setBasis(e.target.value)}
+              required
+              maxLength={BASIS_MAX}
+              className={`w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm ${FOCUS}`}
+            />
+          </div>
+          <div>
+            <label htmlFor={`${id}-facts`} className="mb-1 block text-sm text-zinc-300">
+              Why (the uploader reads this)
+            </label>
+            <textarea
+              id={`${id}-facts`}
+              value={facts}
+              onChange={(e) => setFacts(e.target.value)}
+              rows={3}
+              required
+              maxLength={FACTS_MAX}
+              aria-describedby={`${id}-facts-hint`}
+              className={`w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm ${FOCUS}`}
+            />
+            <p id={`${id}-facts-hint`} className="mt-1 text-xs text-zinc-400">
+              Say what you found and why it breaks the law or rule. Don&apos;t name who reported it.
+            </p>
+          </div>
+        </>
       )}
 
       {action === "takedown" && target.type !== "comment" && (
@@ -178,7 +240,7 @@ function DecisionForm({ decision, onClose, onDone }: { decision: Decision; onClo
         </button>
         <button
           type="submit"
-          disabled={sending}
+          disabled={sending || incomplete}
           className={`px-4 py-2 ${destructive ? "bg-red-700 hover:bg-red-600" : "bg-green-700 hover:bg-green-600"} disabled:opacity-50 disabled:pointer-events-none rounded-lg text-sm font-medium transition ${FOCUS}`}
         >
           {sending ? copy.busy : copy.button}
@@ -196,7 +258,7 @@ function explain(action: ModerationAction, target: ModerationTarget): string {
   if (action === "restore")
     return `Everyone can see this ${target.type} again, and the uploader is told. Files that were deleted do not come back.`;
   const mix = target.mayBeInMix ? " The song's mix may still contain it: listen to it too." : "";
-  return `This ${target.type} is hidden from everyone, its uploader included. They get a notification. You can restore it later.${mix}`;
+  return `This ${target.type} is hidden from everyone, its uploader included. They get a notification that leads to the reasons below. You can restore it later.${mix}`;
 }
 
 function fileProblem({ files }: ModerateResult): string | null {
