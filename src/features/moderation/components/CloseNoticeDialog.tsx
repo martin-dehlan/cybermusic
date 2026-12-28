@@ -6,7 +6,7 @@ import { useToast } from "@/components/ui/Toast";
 import { sendNoticeClosed } from "../hooks/useModeration";
 import { answerMail, CONTACT_EMAIL, mailto } from "../legal";
 import { NOTICE_LIMITS, type CloseNoticeInput, type NoticeItem } from "../schemas";
-import { downThenDeleted, FOCUS_IN_DIALOG as FOCUS, OUTCOMES } from "./common";
+import { deletedText, FOCUS_IN_DIALOG as FOCUS, OUTCOMES, suggestedOutcome } from "./common";
 
 const ERRORS: Record<number, string> = {
   401: "You are signed out. Sign in again, then retry.",
@@ -30,15 +30,9 @@ export function CloseNoticeDialog({ notice, onClose, onDone }: CloseNoticeDialog
   );
 }
 
-function suggested(target: NoticeItem["target"]): CloseNoticeInput["outcome"] | null {
-  if (!target) return null;
-  if (target.isDown || downThenDeleted(target)) return "removed";
-  return target.exists ? null : "gone";
-}
-
 function CloseNoticeForm({ notice, onClose, onDone }: { notice: NoticeItem; onClose: () => void; onDone: () => void }) {
   const { toast } = useToast();
-  const [outcome, setOutcome] = useState<CloseNoticeInput["outcome"] | null>(suggested(notice.target));
+  const [outcome, setOutcome] = useState<CloseNoticeInput["outcome"] | null>(suggestedOutcome(notice.target));
   const [answer, setAnswer] = useState("");
   const [answered, setAnswered] = useState(false);
   const [sending, setSending] = useState(false);
@@ -48,6 +42,7 @@ function CloseNoticeForm({ notice, onClose, onDone }: { notice: NoticeItem; onCl
   const ready = outcome !== null && (spam || answer.trim() !== "");
   const mail = ready && !spam ? answerMail(notice.reference, outcome, answer) : null;
   const { target } = notice;
+  const deleted = target && deletedText(target);
   const stillUp = (outcome === "removed" || outcome === "gone") && target?.exists && !target.isDown && !target.songIsDown;
 
   const send = async () => {
@@ -91,9 +86,9 @@ function CloseNoticeForm({ notice, onClose, onDone }: { notice: NoticeItem; onCl
           </label>
         ))}
       </fieldset>
-      {outcome === "gone" && target && downThenDeleted(target) && (
+      {deleted && (target?.isDown || target?.songIsDown) && (
         <p role="status" className="text-sm text-amber-400">
-          We had taken it down before it was deleted. Say that we took it down.
+          {deleted}
         </p>
       )}
       {stillUp && (
@@ -127,9 +122,11 @@ function CloseNoticeForm({ notice, onClose, onDone }: { notice: NoticeItem; onCl
           <pre className="max-h-40 overflow-y-auto rounded-lg border border-zinc-700 p-3 text-xs whitespace-pre-wrap break-words font-sans" tabIndex={0} aria-label="The answer">
             {mail.body}
           </pre>
-          <a href={mailto(notice.email, mail.subject, mail.body)} className={`text-sm underline underline-offset-4 break-all ${FOCUS}`}>
-            Write to {notice.email}
-          </a>
+          <p>
+            <a href={mailto(notice.email, mail.subject, mail.body)} className={`text-sm underline underline-offset-4 break-all ${FOCUS}`}>
+              Write to {notice.email}
+            </a>
+          </p>
           <label className="flex items-center gap-3 text-sm cursor-pointer">
             <input
               type="checkbox"

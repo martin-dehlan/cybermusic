@@ -24,5 +24,20 @@ export const OUTCOMES: Record<CloseNoticeInput["outcome"], string> = {
   spam: "It is spam. Nobody gets an answer.",
 };
 
-/** Taken down by us, itself or with its song, before its owner deleted it. */
-export const downThenDeleted = (t: ModerationTarget) => !t.exists && (t.isDown || t.songIsDown);
+/**
+ * Why there is nothing left to take down; null when it is still there. We only claim a takedown of
+ * the thing itself: nobody knows whether a part was deleted before or after its song went down.
+ */
+export function deletedText(t: ModerationTarget): string | null {
+  if (t.exists) return null;
+  if (t.isDown) return "We had taken it down, then it was deleted.";
+  if (t.songIsDown) return "It is deleted, and its song was taken down. We don't know which came first.";
+  return "Its owner deleted it, so there is nothing left to take down.";
+}
+
+/** The outcome to start with when a notice about `t` is closed; null when the admin has to choose. */
+export function suggestedOutcome(t: ModerationTarget | null): CloseNoticeInput["outcome"] | null {
+  if (!t) return null;
+  if (t.isDown) return "removed";
+  return t.exists || t.songIsDown ? null : "gone";
+}
