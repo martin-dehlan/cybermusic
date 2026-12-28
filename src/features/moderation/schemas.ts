@@ -193,7 +193,7 @@ export type CreateNoticeInput = z.infer<typeof createNoticeSchema>;
 export const closeNoticeSchema = z
   .strictObject({
     id: z.number().int().positive(),
-    outcome: z.enum(["removed", "kept", "spam"]),
+    outcome: z.enum(["removed", "kept", "gone", "spam"]),
     answer: text(NOTICE_LIMITS.answer),
   })
   // Spam gets no answer; everything else needs one.

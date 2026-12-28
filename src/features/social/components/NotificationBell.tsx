@@ -14,7 +14,7 @@ interface Notification {
 }
 
 /** Where a notification leads when it is not to its song. */
-const PAGES: Record<string, string> = { moderation_takedown: "/statements", legal_notice: "/admin" };
+const PAGES: Record<string, string> = { moderation_takedown: "/statements", legal_notice: "/admin?list=notices" };
 
 export function NotificationBell() {
   const { userId, isLoggedIn } = useAuth();

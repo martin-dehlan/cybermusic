@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { attachGatewayFallback } from "@/features/storage/gateway";
@@ -35,6 +36,13 @@ const DANGER = `px-3 py-1.5 border border-red-900 text-red-400 rounded-lg text-s
 /** The admin's page (M6.4): legal notices (M6.5), open reports, what is down, and the log of decisions. */
 export function ModerationPage({ notFound }: { /** Shown to everyone who is not an admin. */ notFound: ReactNode }) {
   const [tab, setTab] = useState<ModerationListName>("reports");
+  // The notification about a legal notice links to ?list=notices, also from this page itself.
+  const linked = useSearchParams().get("list");
+  const [opened, setOpened] = useState<string | null>(null);
+  if (linked !== opened) {
+    setOpened(linked);
+    if (linked === "notices") setTab("notices");
+  }
   const [access, setAccess] = useState<"unknown" | "signedOut" | "denied" | "ok">("unknown");
   const heading = useRef<HTMLHeadingElement>(null);
   const shared = {

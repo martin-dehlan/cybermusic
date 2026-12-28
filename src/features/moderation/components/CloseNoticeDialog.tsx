@@ -32,7 +32,7 @@ export function CloseNoticeDialog({ notice, onClose, onDone }: CloseNoticeDialog
 
 function CloseNoticeForm({ notice, onClose, onDone }: { notice: NoticeItem; onClose: () => void; onDone: () => void }) {
   const { toast } = useToast();
-  const [outcome, setOutcome] = useState<CloseNoticeInput["outcome"] | null>(notice.target?.isDown ? "removed" : null);
+  const [outcome, setOutcome] = useState<CloseNoticeInput["outcome"] | null>(notice.target?.isDown ? "removed" : notice.target?.exists === false ? "gone" : null);
   const [answer, setAnswer] = useState("");
   const [answered, setAnswered] = useState(false);
   const [sending, setSending] = useState(false);
@@ -75,7 +75,10 @@ function CloseNoticeForm({ notice, onClose, onDone }: { notice: NoticeItem; onCl
               name={`${id}-outcome`}
               required
               checked={outcome === value}
-              onChange={() => setOutcome(value)}
+              onChange={() => {
+                setOutcome(value);
+                setAnswered(false); // another answer than the one sent
+              }}
               className="h-5 w-5 shrink-0 accent-green-600"
             />
             {text}
@@ -95,7 +98,10 @@ function CloseNoticeForm({ notice, onClose, onDone }: { notice: NoticeItem; onCl
           <textarea
             id={`${id}-answer`}
             value={answer}
-            onChange={(e) => setAnswer(e.target.value)}
+            onChange={(e) => {
+              setAnswer(e.target.value);
+              setAnswered(false);
+            }}
             rows={3}
             required
             maxLength={NOTICE_LIMITS.answer}

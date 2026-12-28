@@ -47,10 +47,20 @@ test("a notice from outside, the takedown, the statement and the answer", async 
   await adminContext.addCookies([await sessionCookie(adminId, baseURL!)]);
   const admin = await adminContext.newPage();
   await admin.goto("/admin");
-  await admin.getByRole("button", { name: "Legal notices" }).click({ timeout: 30_000 });
+  await admin.getByRole("button", { name: "Notifications" }).click({ timeout: 30_000 });
+  await admin.getByRole("link", { name: "New legal notices are waiting for an answer." }).click();
+  await expect(admin.getByRole("button", { name: "Legal notices" })).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
   const item = admin.getByRole("listitem").filter({ hasText: reference });
   await expect(item.getByText(explanation)).toBeVisible(); // as text
   await expect(item.locator("img[src=x]")).toHaveCount(0);
+  await item.getByRole("button", { name: "Answer and close" }).click();
+  const early = admin.getByRole("dialog", { name: `Close notice ${reference}` });
+  await early.getByLabel(/^We took the content down/).check();
+  await expect(early.getByText("is still up")).toBeVisible();
+  await early.getByLabel(/^It is spam/).check(); // no answer to write, nothing to tick
+  await expect(early.getByLabel(/^Why/)).toHaveCount(0);
+  await expect(early.getByRole("button", { name: "Close notice" })).toBeEnabled();
+  await early.getByRole("button", { name: "Cancel" }).click();
   await item.getByRole("button", { name: "Take down" }).click();
   const takedown = admin.getByRole("dialog", { name: "Take down" });
   await expect(takedown.getByLabel("It is illegal")).toBeChecked();
@@ -69,10 +79,13 @@ test("a notice from outside, the takedown, the statement and the answer", async 
   expect(decodeURIComponent(mail!)).not.toContain("onerror"); // nothing the sender typed
   await expect(closing.getByRole("button", { name: "Close notice" })).toBeDisabled();
   await closing.getByLabel("I sent the answer").check();
+  await closing.getByLabel(/^Why/).fill("It is your own recording.");
+  await expect(closing.getByLabel("I sent the answer")).not.toBeChecked(); // another answer now
+  await closing.getByLabel("I sent the answer").check();
   await closing.getByRole("button", { name: "Close notice" }).click();
   await expect(item).toHaveCount(0);
   await admin.getByRole("button", { name: "Closed notices" }).click();
-  await expect(item.getByText("Answer: It is your recording.")).toBeVisible();
+  await expect(item.getByText("Answer: It is your own recording.")).toBeVisible();
   await adminContext.close();
 
   // The uploader: from the bell to the reasons.

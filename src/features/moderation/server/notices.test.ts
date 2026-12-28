@@ -187,10 +187,16 @@ describe("closing", () => {
 
   it("needs an answer, except for spam, which gets none", async () => {
     const ok = (outcome: string, answer: string) => closeNoticeSchema.safeParse({ id: 1, outcome, answer }).success;
-    expect([ok("kept", " "), ok("removed", ""), ok("spam", "Why"), ok("spam", ""), ok("kept", "Why")]).toEqual([false, false, false, true, true]);
+    expect([ok("kept", " "), ok("removed", ""), ok("spam", "Why"), ok("spam", ""), ok("kept", "Why"), ok("gone", "Why")]).toEqual([false, false, false, true, true, true]);
     await send();
     await closeNotice(db, "root", { id: 1, outcome: "spam", answer: "" }, NOW + 9);
     expect((await listNotices(db, "root", true)).items).toMatchObject([{ closed: { outcome: "spam", answer: "" } }]);
+  });
+
+  it("can say that the content was gone already", async () => {
+    await send();
+    await closeNotice(db, "root", { id: 1, outcome: "gone", answer: "Its owner deleted it." }, NOW + 9);
+    expect((await listNotices(db, "root", true)).items).toMatchObject([{ closed: { outcome: "gone" } }]);
   });
 
   it("is in the admin's own export, without the sender", async () => {

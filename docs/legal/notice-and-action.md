@@ -66,6 +66,7 @@ The admin also writes free text into each statement: which law or rule, and why.
 |---|---|
 | We took the content down. It is no longer shown on Cybermusic. | See open question 6. |
 | The content stays online. | |
+| The content is no longer on Cybermusic. We did not take it down. | For content its owner deleted before we decided. |
 | A person made this decision. No automated tool was used. | |
 | If you disagree, reply to this mail and we look at it again. You can also go to court. | Same question as on `/statements`. |
 

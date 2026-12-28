@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS notices (
   created_at INTEGER NOT NULL,
   closed_at INTEGER,                     -- NULL = open
   closed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
-  outcome TEXT CHECK (outcome IN ('removed', 'kept', 'spam')),
+  outcome TEXT CHECK (outcome IN ('removed', 'kept', 'gone', 'spam')),
   answer TEXT                            -- the reasons the sender is given; empty for spam
 );
 CREATE INDEX IF NOT EXISTS idx_notices_closed ON notices(closed_at, id);

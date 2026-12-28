@@ -32,12 +32,13 @@ export const STATEMENT_TEXT = {
 export const ANSWER_TEXT = {
   removed: "We took the content down. It is no longer shown on Cybermusic.",
   kept: "The content stays online.",
+  gone: "The content is no longer on Cybermusic. We did not take it down.",
   automation: "A person made this decision. No automated tool was used.",
   redress: "If you disagree, reply to this mail and we look at it again. You can also go to court.",
 } as const;
 
 /** Decisions the sender is told. Spam is closed without an answer. */
-export type NoticeOutcome = "removed" | "kept";
+export type NoticeOutcome = "removed" | "kept" | "gone";
 
 /**
  * The mail an admin sends to whoever sent the notice. The address is not verified, so nothing the
