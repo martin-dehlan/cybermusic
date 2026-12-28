@@ -21,6 +21,8 @@ keep the lanes from colliding.
 - Don't call `auth()` directly in route handlers: `getUserId()`/`requireUserId()` add the
   CSRF check (cross-site = anonymous / 403). Ending sessions goes through `src/lib/auth/sessions.ts`.
 - Admin-only routes: `requireAdmin()` (403 for non-admins) instead of `requireUserId()`.
+- Read songs, tracks and comments through the `visible_*` views (`docs/architecture.md`,
+  Moderation), so what an admin took down stays hidden.
 - Every mutating route: rate limit, parse with the feature schema, `requireUserId()`, check
   ownership, write.
 - Wallet proofs go through `verifySiweProof` with the right purpose (`sign-in`, `link-wallet`).

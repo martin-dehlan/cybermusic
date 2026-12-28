@@ -9,7 +9,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const db = await getDb();
   const row = await db.first(
-    "SELECT name, image, bpm, duration, status FROM songs WHERE id = ?",
+    "SELECT name, image, bpm, duration, status FROM visible_songs WHERE id = ?",
     id
   );
 
@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     status: string;
   };
   const trackCount = await db.first<{ count: number }>(
-    "SELECT COUNT(*) as count FROM tracks WHERE song_id = ?",
+    "SELECT COUNT(*) as count FROM visible_tracks WHERE song_id = ?",
     id
   );
 

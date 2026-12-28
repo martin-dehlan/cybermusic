@@ -16,7 +16,7 @@ export const DELETE = withErrors<Ctx>(async (req, { params }) => {
 
   const db = await getDb();
   const track = await db.first<{ creator_id: string; ipfs_url: string | null }>(
-    "SELECT * FROM tracks WHERE id = ?",
+    "SELECT * FROM visible_tracks WHERE id = ?",
     id
   );
 
@@ -24,7 +24,7 @@ export const DELETE = withErrors<Ctx>(async (req, { params }) => {
   if (track.creator_id !== userId) throw Forbidden();
   // A token may list this track's audio once the song's metadata exists (#104).
   const parent = await db.first<{ status: string; meta_url: string | null }>(
-    "SELECT status, meta_url FROM songs WHERE id = (SELECT song_id FROM tracks WHERE id = ?)",
+    "SELECT status, meta_url FROM visible_songs WHERE id = (SELECT song_id FROM visible_tracks WHERE id = ?)",
     id
   );
   if (parent && mayBeMinted(parent.status, parent.meta_url)) throw Conflict("A song being minted cannot change its tracks");

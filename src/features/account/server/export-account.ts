@@ -12,7 +12,7 @@ export async function exportAccount(db: Db, userId: string) {
     userId
   );
   if (!user) return null;
-  const [identities, sessions, songs, tracks, comments, notifications, uploads, reports] = await Promise.all([
+  const [identities, sessions, songs, tracks, comments, notifications, uploads, reports, moderationActions] = await Promise.all([
     db.all("SELECT provider, provider_account_id, created_at FROM user_identities WHERE user_id = ? ORDER BY created_at", userId),
     db.all("SELECT method, created_at, expires_at FROM auth_sessions WHERE user_id = ? ORDER BY created_at", userId),
     db.all(
@@ -38,6 +38,11 @@ export async function exportAccount(db: Db, userId: string) {
       "SELECT target_type, target_id, audio_url, reason, details, created_at FROM reports WHERE reporter_id = ? ORDER BY created_at",
       userId
     ),
+    // Admins only: what they decided. Empty for everyone else.
+    db.all(
+      "SELECT action, target_type, target_id, reason, note, created_at FROM moderation_actions WHERE admin_id = ? ORDER BY id",
+      userId
+    ),
   ]);
   return {
     exportedAt: new Date().toISOString(),
@@ -54,5 +59,6 @@ export async function exportAccount(db: Db, userId: string) {
     notifications: toCamelAll(notifications),
     uploads: toCamelAll(uploads),
     reports: toCamelAll(reports),
+    moderationActions: toCamelAll(moderationActions),
   };
 }

@@ -29,7 +29,7 @@ src/
       engine/          framework-free AudioEngine on Tone.js (transport, tempo, clips); React via hooks/useAudioEngine
     slot-machine/      instrument picker and matching
     social/            comments, notifications
-    moderation/        reports of songs, tracks and comments (the admin queue is M6.4)
+    moderation/        reports of songs, tracks and comments, the admin page (/admin) and its log
     storage/           uploads (IPFS)
     web3/              wallet config, SIWE signing, contract hooks, mint UI; lazy.tsx = the only entry to wallet UI (eslint-enforced)
   lib/                 shared platform; never imports from features/
@@ -54,7 +54,7 @@ Dependency direction: `app → features → lib`. A feature may import another f
 public hooks or components when it must (e.g. many use `features/auth/hooks/useAuth`), but
 never its server internals. One exception: storage's release API (`features/storage/server/unpin`
 and `getPinataOrNull` in `pinata`) is public to server code that deletes content (songs, the
-account deletion in `features/account`, later takedowns), because `docs/storage.md` makes every
+account deletion in `features/account`, takedowns in `features/moderation`), because `docs/storage.md` makes every
 delete go through it. `lib` imports nothing from `features` or `app`.
 
 ## Reports
@@ -64,6 +64,31 @@ delete go through it. `lib` imports nothing from `features` or `app`.
 new ones per user and hour, counted in D1. A track report keeps the audio URL it was about, so
 replaced audio can be told apart and reported again. A report outlives its target. Deleting the
 reporter's account removes their id and their words from it, not the report.
+
+## Moderation
+
+`/admin` (M6.4) lists open reports, what is taken down, and the log. The page is a static shell
+and no boundary: `/api/admin/moderation` is. Three checks, each enough alone to keep a normal
+user out:
+
+1. `requireAdmin()` in the route, before the input is even parsed.
+2. Every list query carries its own "is this user an admin" condition, so it returns no rows
+   for anyone else.
+3. Triggers in `202612271110_moderation.sql` (D1 has no row level security): only an admin's id
+   can write to `moderation_actions`, that log cannot be changed or deleted, and `takedowns` and
+   `reports.action_id` only follow from the log.
+
+Decisions: **take down** (hidden for everyone, the uploader included, and reversible), **delete
+files** (unpins; cannot be undone; refused for songs that may be minted), **restore**, **dismiss**
+(closes the reports the admin saw). A song takes its tracks and comments with it. The uploader
+gets a notification with the reason for a takedown and for a restore, never the reporter or the
+admin's note. The log holds ids and decisions, no content; an admin who deletes their account
+leaves their entries without an id.
+
+**Public code reads `visible_songs`, `visible_tracks` and `visible_comments`, never the tables**,
+or taken-down content shows up again. `src/features/moderation/visible.test.ts` fails on a query
+in `src/app` that does. Known gap: a fork copies the name and cover and records no parent, so it
+stays up when the original is taken down.
 
 ## Server bundle and CPU (Workers Free)
 

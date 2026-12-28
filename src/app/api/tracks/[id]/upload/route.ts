@@ -26,7 +26,7 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
 
   const db = await getDb();
   const track = await db.first<{ creator_id: string; editor_id: string | null; ipfs_url: string | null }>(
-    "SELECT * FROM tracks WHERE id = ?",
+    "SELECT * FROM visible_tracks WHERE id = ?",
     id
   );
 
@@ -37,7 +37,7 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
   if (!isOwner && !isEditor) throw Forbidden();
   // A token may list this track's audio once the song's metadata exists (#104).
   const parent = await db.first<{ status: string; meta_url: string | null }>(
-    "SELECT status, meta_url FROM songs WHERE id = (SELECT song_id FROM tracks WHERE id = ?)",
+    "SELECT status, meta_url FROM visible_songs WHERE id = (SELECT song_id FROM visible_tracks WHERE id = ?)",
     id
   );
   if (parent && mayBeMinted(parent.status, parent.meta_url)) throw Conflict("A song being minted cannot change its tracks");
@@ -45,25 +45,28 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
   if (!(await ownsUpload(db, userId, ipfsUrl, "audio"))) throw Forbidden("Upload the audio first");
 
   const now = Math.floor(Date.now() / 1000);
-  await db.run(
-    "UPDATE tracks SET ipfs_url = ?, status = 'uploaded', rights_confirmed_at = ?, rights_version = ? WHERE id = ?",
+  // Checked again in the write: the track may have been taken down since the read (M6.4).
+  const { changes } = await db.run(
+    `UPDATE tracks SET ipfs_url = ?, status = 'uploaded', rights_confirmed_at = ?, rights_version = ?
+     WHERE id = ? AND EXISTS (SELECT 1 FROM visible_tracks v WHERE v.id = tracks.id)`,
     ipfsUrl,
     now,
     rightsVersion,
     id
   );
+  if (changes === 0) throw NotFound();
   await markAttached(db, userId, ipfsUrl, now);
   // A replaced take is unpinned (#26), unless a fork or another track still uses it.
   if (track.ipfs_url && track.ipfs_url !== ipfsUrl)
     await releaseCids(db, getPinataOrNull(new URL(req.url).origin), cidsOf([track.ipfs_url]));
 
   const trackFull = await db.first<{ song_id: number; instrument: string }>(
-    "SELECT song_id, instrument FROM tracks WHERE id = ?",
+    "SELECT song_id, instrument FROM visible_tracks WHERE id = ?",
     id
   );
   const song = trackFull
     ? await db.first<{ creator_id: string; name: string }>(
-        "SELECT creator_id, name FROM songs WHERE id = ?",
+        "SELECT creator_id, name FROM visible_songs WHERE id = ?",
         trackFull.song_id
       )
     : null;
@@ -77,6 +80,6 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
     );
   }
 
-  const updated = await db.first("SELECT * FROM tracks WHERE id = ?", id);
+  const updated = await db.first("SELECT * FROM visible_tracks WHERE id = ?", id);
   return NextResponse.json(updated ? toCamel(updated) : {});
 });

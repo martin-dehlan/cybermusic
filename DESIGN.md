@@ -4,6 +4,9 @@ Recorded from code, not picked. What the app looks like today, so a change does 
 guess it. There is no chosen direction yet: the token set, theme and component kit are #46 (M7.1). When that lands, it
 replaces this file.
 
+The owner confirmed the look of one page, `/admin`, on 2026-12-27 (#137). That is no pick for the
+rest of the app.
+
 ## Theme
 
 Dark only, on every device. The system's light theme is ignored on purpose (#133): `:root` in

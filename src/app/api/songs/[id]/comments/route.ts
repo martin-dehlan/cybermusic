@@ -15,7 +15,7 @@ export const GET = withErrors<Ctx>(async (_req, { params }) => {
   const comments = await db.all(
     `SELECT c.id, c.body, c.created_at, c.user_id,
             u.name as user_name, u.address as user_address
-     FROM comments c
+     FROM visible_comments c
      LEFT JOIN users u ON c.user_id = u.id
      WHERE c.song_id = ?
      ORDER BY c.created_at DESC`,
@@ -32,7 +32,7 @@ export const POST = withErrors<Ctx>(async (req, { params }) => {
   const { body: commentBody } = await parseJson(req, createCommentSchema);
 
   const db = await getDb();
-  const song = await db.first("SELECT id FROM songs WHERE id = ?", id);
+  const song = await db.first("SELECT id FROM visible_songs WHERE id = ?", id);
   if (!song) throw NotFound("Song not found");
 
   const result = await db.run(
@@ -45,7 +45,7 @@ export const POST = withErrors<Ctx>(async (req, { params }) => {
   const comment = await db.first(
     `SELECT c.id, c.body, c.created_at, c.user_id,
             u.name as user_name, u.address as user_address
-     FROM comments c
+     FROM visible_comments c
      LEFT JOIN users u ON c.user_id = u.id
      WHERE c.id = ?`,
     result.lastInsertId

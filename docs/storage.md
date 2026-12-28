@@ -107,6 +107,9 @@ Pinata (`DELETE /v3/files/public/:id`) and its `uploads` row is deleted, which f
 - **Take replaced** (`PUT /api/tracks/:id/upload`) or **mix, cover or metadata replaced**
   (`PATCH /api/songs/:id`): the old file. Never on minted songs, because the token points
   at those files.
+- **Taken down by an admin** (M6.4): nothing, unless the admin chooses to delete the files. Then a
+  song's mix, cover and every track's audio, or one track's audio. The CIDs stay in the log, so
+  a failed unpin can be repeated from `/admin`. Refused (409) for songs that may be minted.
 - **A file still in use is kept:** if any song or track still refers to the CID (a fork
   keeps its cover, the same take on two tracks), it stays pinned. The check uses
   `instr()` on the URL columns. A false match only keeps a file. `ipfs_url` values always

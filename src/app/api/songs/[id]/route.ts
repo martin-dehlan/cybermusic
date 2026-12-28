@@ -16,12 +16,12 @@ export const GET = withErrors<Ctx>(async (_req, { params }) => {
   const { id } = await params;
   const db = await getDb();
 
-  const song = await db.first("SELECT * FROM songs WHERE id = ?", id);
+  const song = await db.first("SELECT * FROM visible_songs WHERE id = ?", id);
   if (!song) throw NotFound();
 
   const tracks = await db.all(
     `SELECT t.*, u.name as editor_name, u.address as editor_address
-     FROM tracks t
+     FROM visible_tracks t
      LEFT JOIN users u ON t.editor_id = u.id
      WHERE t.song_id = ?
      ORDER BY t.created_at ASC`,
@@ -44,7 +44,7 @@ export const DELETE = withErrors<Ctx>(async (req, { params }) => {
     image: string | null;
     meta_url: string | null;
   }>(
-    "SELECT * FROM songs WHERE id = ?",
+    "SELECT * FROM visible_songs WHERE id = ?",
     id
   );
 
@@ -79,7 +79,7 @@ export const PATCH = withErrors<Ctx>(async (req, { params }) => {
     ipfs_url: string | null;
     image: string | null;
     meta_url: string | null;
-  }>("SELECT * FROM songs WHERE id = ?", id);
+  }>("SELECT * FROM visible_songs WHERE id = ?", id);
 
   if (!song) throw NotFound();
   if (song.creator_id !== userId) throw Forbidden();
@@ -118,7 +118,12 @@ export const PATCH = withErrors<Ctx>(async (req, { params }) => {
   if (updates.length === 0) throw BadRequest("No fields to update");
 
   values.push(id);
-  await db.run(`UPDATE songs SET ${updates.join(", ")} WHERE id = ?`, ...values);
+  // Checked again in the write: a takedown since the read may have deleted the files (M6.4).
+  const { changes: written } = await db.run(
+    `UPDATE songs SET ${updates.join(", ")} WHERE id = ? AND EXISTS (SELECT 1 FROM visible_songs v WHERE v.id = songs.id)`,
+    ...values
+  );
+  if (written === 0) throw NotFound();
 
   const now = Math.floor(Date.now() / 1000);
   for (const k of ["ipfs_url", "image", "meta_url"] as const) await markAttached(db, userId, body[k], now);
@@ -132,6 +137,6 @@ export const PATCH = withErrors<Ctx>(async (req, { params }) => {
     await releaseCids(db, getPinataOrNull(new URL(req.url).origin), cidsOf(replaced));
   }
 
-  const updated = await db.first("SELECT * FROM songs WHERE id = ?", id);
+  const updated = await db.first("SELECT * FROM visible_songs WHERE id = ?", id);
   return NextResponse.json(updated ? toCamel(updated) : {});
 });

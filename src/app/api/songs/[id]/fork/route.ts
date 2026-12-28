@@ -17,7 +17,7 @@ export const POST = withErrors<Ctx>(async (req, { params }) => {
     duration: number;
     bpm: number;
     image: string;
-  }>("SELECT * FROM songs WHERE id = ?", id);
+  }>("SELECT * FROM visible_songs WHERE id = ?", id);
   if (!original) throw NotFound("Song not found");
 
   const result = await db.run(
@@ -32,7 +32,7 @@ export const POST = withErrors<Ctx>(async (req, { params }) => {
   const newSongId = result.lastInsertId;
 
   const originalTracks = await db.all<{ instrument: string }>(
-    "SELECT instrument FROM tracks WHERE song_id = ?",
+    "SELECT instrument FROM visible_tracks WHERE song_id = ?",
     id
   );
 
@@ -45,9 +45,9 @@ export const POST = withErrors<Ctx>(async (req, { params }) => {
     );
   }
 
-  const song = await db.first("SELECT * FROM songs WHERE id = ?", newSongId);
+  const song = await db.first("SELECT * FROM visible_songs WHERE id = ?", newSongId);
   const tracks = await db.all(
-    "SELECT * FROM tracks WHERE song_id = ?",
+    "SELECT * FROM visible_tracks WHERE song_id = ?",
     newSongId
   );
 

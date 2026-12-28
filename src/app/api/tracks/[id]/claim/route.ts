@@ -16,24 +16,24 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
   const db = await getDb();
 
   const claimResult = await db.run(
-    "UPDATE tracks SET editor_id = ?, status = 'editing' WHERE id = ? AND status = 'open'",
+    "UPDATE tracks SET editor_id = ?, status = 'editing' WHERE id = ? AND status = 'open' AND EXISTS (SELECT 1 FROM visible_tracks v WHERE v.id = tracks.id)",
     userId,
     id
   );
 
   if (claimResult.changes === 0) {
-    const exists = await db.first("SELECT id FROM tracks WHERE id = ?", id);
+    const exists = await db.first("SELECT id FROM visible_tracks WHERE id = ?", id);
     if (!exists) throw NotFound();
     throw Conflict("Track not available");
   }
 
   const trackFull = await db.first<{ song_id: number; instrument: string }>(
-    "SELECT song_id, instrument FROM tracks WHERE id = ?",
+    "SELECT song_id, instrument FROM visible_tracks WHERE id = ?",
     id
   );
   const song = trackFull
     ? await db.first<{ creator_id: string; name: string }>(
-        "SELECT creator_id, name FROM songs WHERE id = ?",
+        "SELECT creator_id, name FROM visible_songs WHERE id = ?",
         trackFull.song_id
       )
     : null;
@@ -47,6 +47,6 @@ export const PUT = withErrors<Ctx>(async (req, { params }) => {
     );
   }
 
-  const updated = await db.first("SELECT * FROM tracks WHERE id = ?", id);
+  const updated = await db.first("SELECT * FROM visible_tracks WHERE id = ?", id);
   return NextResponse.json(updated ? toCamel(updated) : {});
 });

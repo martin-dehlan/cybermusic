@@ -11,7 +11,7 @@ export const GET = withErrors(async (req) => {
   const { status, instrument } = parseQuery(req as NextRequest, tracksQuerySchema);
   const db = await getDb();
 
-  let query = "SELECT * FROM tracks WHERE 1=1";
+  let query = "SELECT * FROM visible_tracks WHERE 1=1";
   const params: unknown[] = [];
 
   if (status) {
@@ -34,7 +34,7 @@ export const POST = withErrors(async (req) => {
   const { songId, instrument } = await parseJson(req, createTrackSchema);
 
   const db = await getDb();
-  const song = await db.first<{ status: string; meta_url: string | null }>("SELECT status, meta_url FROM songs WHERE id = ?", songId);
+  const song = await db.first<{ status: string; meta_url: string | null }>("SELECT status, meta_url FROM visible_songs WHERE id = ?", songId);
   if (!song) throw NotFound();
   // A new track could never be filled or removed once the song may be minted (#104).
   if (mayBeMinted(song.status, song.meta_url)) throw Conflict("A song being minted cannot get new tracks");
@@ -46,7 +46,7 @@ export const POST = withErrors(async (req) => {
   );
 
   const track = await db.first(
-    "SELECT * FROM tracks WHERE id = ?",
+    "SELECT * FROM visible_tracks WHERE id = ?",
     result.lastInsertId
   );
 
