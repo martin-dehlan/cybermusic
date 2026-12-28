@@ -3,6 +3,7 @@ import type { Db } from "@/lib/db";
 import { memoryDb } from "@/lib/testing/memory-db";
 import { exportAccount } from "@/features/account/server/export-account";
 import { closeNoticeSchema, createNoticeSchema, NOTICE_LIMITS, type CreateNoticeInput } from "../schemas";
+import { moderate } from "./moderate";
 import { closeNotice, createNotice, listNotices, NOTICES_PER_DAY, NOTICES_PER_HOUR, parseLocation } from "./notices";
 
 const NOW = 1_800_000_000;
@@ -197,6 +198,17 @@ describe("closing", () => {
     await send();
     await closeNotice(db, "root", { id: 1, outcome: "gone", answer: "Its owner deleted it." }, NOW + 9);
     expect((await listNotices(db, "root", true)).items).toMatchObject([{ closed: { outcome: "gone" } }]);
+  });
+
+  it("tells content that was taken down and then deleted from content that was only deleted", async () => {
+    await db.run("INSERT INTO songs (id, name, duration, bpm, image, creator_id) VALUES (3, 'Dub', 60, 120, 'i', 'ada')");
+    for (const id of [2, 3]) await send({ location: `https://${HOST}/song/${id}` });
+    const why = { reason: "copyright", ground: "law", basis: "Copyright Act", facts: "A copy.", source: "notice" } as const;
+    await moderate(db, null, "root", { action: "takedown", targetType: "song", targetId: 2, files: "", deleteFiles: false, ...why }, NOW + 5);
+    await db.run("DELETE FROM songs WHERE id IN (2, 3)");
+    const targets = (await listNotices(db, "root", false)).items.map((i) => i.target);
+    expect(targets.find((t) => t?.id === 2)).toMatchObject({ exists: false, isDown: true });
+    expect(targets.find((t) => t?.id === 3)).toMatchObject({ exists: false, isDown: false });
   });
 
   it("is in the admin's own export, without the sender", async () => {

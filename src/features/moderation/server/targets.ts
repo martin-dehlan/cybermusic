@@ -88,6 +88,17 @@ export async function loadTargets(db: Db, refs: TargetRef[]): Promise<(ref: Targ
       });
     }
   }
+  // Content that is deleted keeps its takedown: a notice about it was still answered by one.
+  const missing = refs.filter((r) => !found.has(keyOf(r)));
+  const wasDown = new Set<string>();
+  if (missing.length > 0) {
+    const rows = await db.all<TargetRef>(
+      `SELECT d.target_type AS type, d.target_id AS id FROM takedowns d
+       JOIN json_each(?) j ON d.target_type = json_extract(j.value, '$.type') AND d.target_id = json_extract(j.value, '$.id')`,
+      JSON.stringify(missing.map(({ type, id }) => ({ type, id })))
+    );
+    for (const r of rows) wasDown.add(keyOf(r));
+  }
   return (ref) =>
     found.get(keyOf(ref)) ?? {
       ...ref,
@@ -99,7 +110,7 @@ export async function loadTargets(db: Db, refs: TargetRef[]): Promise<(ref: Targ
       uploaderId: null,
       audioUrl: null,
       mayBeInMix: false,
-      isDown: false,
+      isDown: wasDown.has(keyOf(ref)),
       songIsDown: false,
       filesLocked: false,
       files: "",

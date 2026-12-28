@@ -16,6 +16,10 @@ test("a notice from outside, the takedown, the statement and the answer", async 
   const created = await request.post("/api/songs", { headers: owner, data: { name, duration: 30, bpm: 120 } });
   const { id: songId } = (await created.json()) as { id: number };
 
+  // Whoever is an admin when the notice comes is told about it.
+  const adminId = randomUUID();
+  setAdmin(adminId);
+
   // Signed out: from the song's report dialog to the form.
   await page.goto(`/song/${songId}`);
   await page.getByRole("button", { name: "Report", exact: true }).first().click({ timeout: 30_000 });
@@ -41,8 +45,6 @@ test("a notice from outside, the takedown, the statement and the answer", async 
   expect((await request.get(`/api/songs/${songId}`)).status()).toBe(200); // nothing happens by itself
 
   // The admin.
-  const adminId = randomUUID();
-  setAdmin(adminId);
   const adminContext = await browser.newContext({ baseURL });
   await adminContext.addCookies([await sessionCookie(adminId, baseURL!)]);
   const admin = await adminContext.newPage();
@@ -56,6 +58,8 @@ test("a notice from outside, the takedown, the statement and the answer", async 
   await item.getByRole("button", { name: "Answer and close" }).click();
   const early = admin.getByRole("dialog", { name: `Close notice ${reference}` });
   await early.getByLabel(/^We took the content down/).check();
+  await expect(early.getByText("is still up")).toBeVisible();
+  await early.getByLabel(/^The content is no longer on/).check();
   await expect(early.getByText("is still up")).toBeVisible();
   await early.getByLabel(/^It is spam/).check(); // no answer to write, nothing to tick
   await expect(early.getByLabel(/^Why/)).toHaveCount(0);

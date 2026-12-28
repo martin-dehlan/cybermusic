@@ -42,7 +42,7 @@ function CloseNoticeForm({ notice, onClose, onDone }: { notice: NoticeItem; onCl
   const ready = outcome !== null && (spam || answer.trim() !== "");
   const mail = ready && !spam ? answerMail(notice.reference, outcome, answer) : null;
   const { target } = notice;
-  const stillUp = outcome === "removed" && target?.exists && !target.isDown && !target.songIsDown;
+  const stillUp = (outcome === "removed" || outcome === "gone") && target?.exists && !target.isDown && !target.songIsDown;
 
   const send = async () => {
     if (!outcome) return;
@@ -87,7 +87,8 @@ function CloseNoticeForm({ notice, onClose, onDone }: { notice: NoticeItem; onCl
       </fieldset>
       {stillUp && (
         <p role="status" className="text-sm text-amber-400">
-          The {target.type} the link points at is still up. Take it down first, unless you took down another part.
+          The {target.type} the link points at is still up.{" "}
+          {outcome === "removed" ? "Take it down first, unless you took down another part." : "Choose this only if the notice is about another part."}
         </p>
       )}
       {!spam && (

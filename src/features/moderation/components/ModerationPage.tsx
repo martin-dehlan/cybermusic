@@ -35,14 +35,10 @@ const DANGER = `px-3 py-1.5 border border-red-900 text-red-400 rounded-lg text-s
 
 /** The admin's page (M6.4): legal notices (M6.5), open reports, what is down, and the log of decisions. */
 export function ModerationPage({ notFound }: { /** Shown to everyone who is not an admin. */ notFound: ReactNode }) {
-  const [tab, setTab] = useState<ModerationListName>("reports");
-  // The notification about a legal notice links to ?list=notices, also from this page itself.
-  const linked = useSearchParams().get("list");
-  const [opened, setOpened] = useState<string | null>(null);
-  if (linked !== opened) {
-    setOpened(linked);
-    if (linked === "notices") setTab("notices");
-  }
+  // The open list is in the address, so the notification about a legal notice can link to it.
+  const params = useSearchParams();
+  const linked = params.get("list");
+  const tab = linked && Object.hasOwn(TABS, linked) ? (linked as ModerationListName) : "reports";
   const [access, setAccess] = useState<"unknown" | "signedOut" | "denied" | "ok">("unknown");
   const heading = useRef<HTMLHeadingElement>(null);
   const shared = {
@@ -75,7 +71,7 @@ export function ModerationPage({ notFound }: { /** Shown to everyone who is not 
               <button
                 key={name}
                 type="button"
-                onClick={() => setTab(name)}
+                onClick={() => window.history.replaceState(null, "", `?list=${name}`)}
                 aria-pressed={tab === name}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition ${FOCUS} ${tab === name ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-white"}`}
               >
@@ -88,8 +84,27 @@ export function ModerationPage({ notFound }: { /** Shown to everyone who is not 
       {tab === "reports" && <Queue {...shared} />}
       {tab === "takedowns" && <Takedowns {...shared} />}
       {tab === "log" && <Log {...shared} />}
-      {tab === "notices" && <Notices {...shared} />}
+      {/* Another notification: read the list again. */}
+      {tab === "notices" && <Notices key={params.get("new")} {...shared} />}
       {tab === "closed_notices" && <ClosedNotices {...shared} />}
+    </div>
+  );
+}
+
+function Placeholders() {
+  return (
+    <div aria-busy="true" aria-label="Loading" className="space-y-4">
+      <Skeleton className="h-40" />
+      <Skeleton className="h-40" />
+    </div>
+  );
+}
+
+/** What the static page shows until the browser has read the address. */
+export function ModerationPlaceholder() {
+  return (
+    <div className="w-full max-w-4xl mx-auto px-4 py-8">
+      <Placeholders />
     </div>
   );
 }
@@ -251,7 +266,7 @@ function Notice({ notice }: { notice: NoticeItem }) {
         <>
           <Heading target={target} />
           <Content target={target} />
-          {target.isDown && <p className="text-sm text-zinc-400">This is taken down now.</p>}
+          {target.exists && target.isDown && <p className="text-sm text-zinc-400">This is taken down now.</p>}
         </>
       ) : (
         <p className="text-sm text-zinc-400">The link is not a song, track or comment here. Look for it by hand before you open the link.</p>
@@ -381,12 +396,7 @@ function List<T>({ state, retry, empty, keyOf, render, footer }: ListViewProps<T
     );
   }
   if (state.kind !== "ready") {
-    return (
-      <div aria-busy="true" aria-label="Loading" className="space-y-4">
-        <Skeleton className="h-40" />
-        <Skeleton className="h-40" />
-      </div>
-    );
+    return <Placeholders />;
   }
   if (state.items.length === 0) return <p className="text-zinc-400 text-center py-12">{empty}</p>;
   return (

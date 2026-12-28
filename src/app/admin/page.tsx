@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import NotFound from "@/app/not-found";
-import { ModerationPage } from "@/features/moderation/components/ModerationPage";
+import { ModerationPage, ModerationPlaceholder } from "@/features/moderation/components/ModerationPage";
 
 export const metadata: Metadata = { title: "Moderation", robots: { index: false, follow: false } };
 
@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Moderation", robots: { index: false,
 // because the page reads ?list= in the browser.
 export default function AdminPage() {
   return (
-    <Suspense>
+    <Suspense fallback={<ModerationPlaceholder />}>
       <ModerationPage notFound={<NotFound />} />
     </Suspense>
   );

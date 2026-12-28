@@ -79,7 +79,7 @@ export const moderationQuerySchema = z.object({
 export interface ModerationTarget {
   type: ReportTargetType;
   id: number;
-  /** False: its owner deleted it. The other fields are then empty. */
+  /** False: its owner deleted it. The other fields are then empty, except `isDown`. */
   exists: boolean;
   /** The song's name, the track's instrument, the comment's text. */
   label: string;
