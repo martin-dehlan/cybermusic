@@ -2,7 +2,7 @@ import type { Db } from "@/lib/db";
 import { NotFound, TooMany } from "@/lib/api-error";
 import type { CreateReportInput, ReportTargetType } from "../schemas";
 
-/** New reports per user and hour. Held in the database: the in-memory limiter is per isolate on Workers. */
+/** New reports per user and hour. Held in the database: on Workers, rateLimit() is approximate and per minute. */
 export const REPORTS_PER_HOUR = 10;
 
 /** The visible_* views: what is already taken down cannot be reported. */

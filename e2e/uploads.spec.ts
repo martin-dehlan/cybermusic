@@ -5,6 +5,9 @@ import { sessionHeaders } from "./auth";
 import { uploadAudio } from "./upload-helpers";
 import { LICENCE_VERSION } from "../src/lib/licence";
 
+// Own rate-limit bucket (keyed by client IP), apart from the other specs that upload.
+test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.67" } });
+
 // Runs against the Pinata mock (no PINATA_JWT in the e2e server): same three steps as live.
 test.describe("Direct uploads (Pinata mock)", () => {
   let AUTH: Record<string, string>;

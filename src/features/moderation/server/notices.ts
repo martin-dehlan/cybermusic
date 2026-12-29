@@ -6,8 +6,8 @@ import { LOG_PAGE, NEWEST, page, QUEUE_PAGE, READER_IS_ADMIN } from "./lists";
 import { loadTargets, publicTarget, type TargetRef } from "./targets";
 
 /**
- * Notices of illegal content (M6.5). Anyone may send one, so the limits are in the database (the
- * in-memory limiter is per isolate on Workers). A notice changes nothing by itself: it waits
+ * Notices of illegal content (M6.5). Anyone may send one, so the limits are in the database (on
+ * Workers, rateLimit() is approximate, per location and per minute). A notice changes nothing by itself: it waits
  * for an admin, and nothing in it is shown to anyone else.
  */
 
