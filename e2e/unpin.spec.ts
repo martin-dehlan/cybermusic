@@ -11,9 +11,9 @@ test.beforeAll(async () => {
 });
 // Own rate-limit bucket per test (keyed by client IP): together they sign more uploads than one
 // client may in a minute.
-let client = 0;
-test.beforeEach(() => {
-  AUTH = { ...AUTH, "x-forwarded-for": `198.51.100.${++client}` };
+// The line number, not a counter: every parallel worker would start its own counter at 1.
+test.beforeEach(({}, testInfo) => {
+  AUTH = { ...AUTH, "x-forwarded-for": `198.51.100.${testInfo.line}` };
 });
 
 async function song(request: APIRequestContext, name: string) {
