@@ -7,7 +7,7 @@ type State = { kind: "loading" } | { kind: "error" } | { kind: "ready"; impressu
 
 async function load(): Promise<State> {
   try {
-    const res = await fetch("/api/impressum");
+    const res = await fetch("/api/impressum", { signal: AbortSignal.timeout(10_000) });
     return res.ok ? { kind: "ready", impressum: (await res.json()) as Impressum } : { kind: "error" };
   } catch {
     return { kind: "error" };

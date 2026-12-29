@@ -38,7 +38,7 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>What you make:</strong> songs, tracks, audio files and comments. We also store when you confirmed your rights
-            to a track. A recording stays in your browser until you upload it.
+            to a track, and the type, size, time and status of each upload. A recording stays in your browser until you upload it.
           </li>
           <li>
             <strong>Notifications</strong> for you, for example that someone added a track.
@@ -87,10 +87,11 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Pinata</strong> stores the audio files, covers and token metadata for us and publishes them on IPFS. Your browser
-            uploads to Pinata and plays audio from it directly, so Pinata sees your IP address.
+            uploads to Pinata and loads covers and audio from it directly, also when you only look at songs. So Pinata sees your IP
+            address.
           </li>
           <li>
-            <strong>Public IPFS gateways</strong> (ipfs.io and dweb.link): if Pinata doesn&apos;t answer, your browser loads the audio
+            <strong>Public IPFS gateways</strong> (ipfs.io and dweb.link): if Pinata doesn&apos;t answer, your browser loads audio
             from them, and they see your IP address.
           </li>
           <li>
@@ -129,7 +130,9 @@ export function PrivacyPage() {
       <Section title="How long we keep it">
         <List>
           <li>
-            <strong>Your account and what you make:</strong> until you delete it. See the next section for what stays.
+            <strong>Your account and what you make:</strong> until you delete your account. You can delete songs and tracks you created before that, except
+            when a song is prepared for minting. To have a comment deleted, or a recording you added to someone else&apos;s track, write to
+            us. See the next section for what stays.
           </li>
           <li>
             <strong>Sessions:</strong> until you sign out, or 30 days after you last used them. The entry of an expired session goes when
@@ -138,6 +141,10 @@ export function PrivacyPage() {
           <li>
             <strong>Sign-in codes and hashed IP addresses:</strong> a code works for 10 minutes. We delete these entries with the next
             request of the same kind, from anyone, after a day.
+          </li>
+          <li>
+            <strong>Emails with sign-in codes, and mail you write to us:</strong> they stay in our mailbox until we delete them. There is no
+            fixed date yet.
           </li>
           <li>
             <strong>Server logs:</strong> about a week.
@@ -154,21 +161,25 @@ export function PrivacyPage() {
 
       <Section title="Deleting your account">
         <p>
-          You can do this in your profile. It deletes your profile, sign-in data, sessions, comments, notifications and the songs only you
-          worked on. These stay, without your name:
+          You can do this in your profile. It deletes your profile, sign-in data, sessions, comments, notifications, the reasons we sent
+          you for our decisions, and the songs only you worked on. These stay, without your name:
         </p>
         <List>
           <li>songs that other people added tracks to, and songs prepared for minting</li>
           <li>your tracks in other people&apos;s songs</li>
           <li>that a report was made, without who made it and what they wrote</li>
+          <li>our internal log of decisions</li>
         </List>
-        <p>A notice of illegal content is not linked to an account. Write to us if you want yours deleted.</p>
+        <p>
+          Notices of illegal content and emails in our mailbox are not linked to an account, so they stay too. Write to us if you want
+          yours deleted.
+        </p>
       </Section>
 
       <Section title="Cookies and browser storage">
         <p>
-          We only use what the site needs: cookies that keep you signed in and protect the sign-in, and an entry in your browser that
-          remembers your wallet connection. That is why there is no cookie banner.
+          We only use what the site needs: cookies that keep you signed in and protect the sign-in, and entries in your browser that
+          the wallet button uses, for example to remember your wallet. That is why there is no cookie banner.
         </p>
       </Section>
 

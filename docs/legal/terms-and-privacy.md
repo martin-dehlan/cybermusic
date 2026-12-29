@@ -23,6 +23,8 @@ commas between the parts: street, town, country).
 - Production without them answers 503 on `/api/impressum`, the page says that the address could not
   be loaded, and `node scripts/smoke-legal.mjs <base url>` fails. `npm run smoke:preview` only warns
   (`--preview`).
+- Keep both values out of `.env` on the machine that deploys. OpenNext copies `.env` into the bundle
+  as a fallback, so the smoke check would pass although the Worker secrets are missing.
 - The page asks search engines not to index it.
 
 Questions: Is a mail address enough, or must there be a phone number or another fast way to reach
@@ -38,7 +40,7 @@ JavaScript to show the address "directly accessible"? Must the text also be in G
 | Your music and its licence | See the open questions in `licence-model.md`. |
 | What is not allowed | Are these rules clear enough to base a takedown on (Art. 14 DSA)? |
 | When we take something down | Same questions as in `notice-and-action.md`. |
-| Minting | |
+| Minting | The licence summary says that a mint writes the contributors' names into the token. Today's metadata has no names; #36 adds them. The privacy policy ("IPFS and blockchain", "Deleting your account") must change with it. |
 | Deleting and leaving | We have no way to close someone's account, so the terms don't claim one. Do we need it? |
 | No guarantee that it keeps running | Must we announce the end of the service ahead of time? |
 | Liability | Standard wording for German terms. Does it hold for a free service? |
@@ -59,8 +61,8 @@ JavaScript to show the address "directly accessible"? Must the text also be in G
 | How we use data from Google | Meant for Google's review of the sign-in app too. |
 | IPFS and blockchain | Is the warning enough for data that can't be erased (Art. 17)? |
 | How long we keep it | **Reports, notices and decisions have no deletion date.** Which one should we set? |
-| Deleting your account | |
-| Cookies and browser storage | Is the wallet entry "strictly necessary" (§ 25 TDDDG)? It is written on every page, because the wallet button is in the header. |
+| Deleting your account | The log of decisions keeps the admin's free-text note. May it? Comments can only be deleted by us or with the account. |
+| Cookies and browser storage | Are the wallet entries "strictly necessary" (§ 25 TDDDG)? RainbowKit writes `rk-version` on every page, because the wallet button is in the header. |
 | Your rights | Must we name one supervisory authority? |
 
 ## Contracts and transfers (for the owner)
@@ -82,6 +84,8 @@ Change the policy **before** setting one of these:
 
 - `NEXT_PUBLIC_SENTRY_DSN`: error reports from the browser to Sentry.
 - `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`: wallet connections through WalletConnect's servers.
+- A `RATE_LIMIT_KV` binding: it would store plain IP addresses for a short time (`src/lib/rate-limit.ts`).
+- `BASE_SEPOLIA_RPC_URL`, `BASE_RPC_URL`: signature checks would go to that provider, not to Base.
 
 ## Where the retention facts come from
 
