@@ -8,11 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const wallet = vi.hoisted(() => ({ chainId: undefined as number | undefined }));
 const writeContract = vi.hoisted(() => vi.fn());
 const switchChain = vi.hoisted(() => vi.fn());
+const resetSwitch = vi.hoisted(() => vi.fn());
 const receipt = vi.hoisted(() => vi.fn(() => ({ isLoading: false, isSuccess: false })));
 vi.mock("wagmi", async (original) => ({
   ...(await original<typeof import("wagmi")>()),
   useAccount: () => wallet,
-  useSwitchChain: () => ({ switchChain, isPending: false, isError: false }),
+  useSwitchChain: () => ({ switchChain, isPending: false, isError: false, reset: resetSwitch }),
   useWriteContract: () => ({ writeContract, isPending: false }),
   useWaitForTransactionReceipt: receipt,
 }));
@@ -50,6 +51,13 @@ describe("useContract is tied to the test network (#140)", () => {
     expect(writeContract).not.toHaveBeenCalled();
     contract.switchNetwork();
     expect(switchChain).toHaveBeenCalledExactlyOnceWith({ chainId: SEPOLIA });
+  });
+
+  it("forgets a refused switch only once the wallet is on the test network", () => {
+    render(8453);
+    expect(resetSwitch).not.toHaveBeenCalled();
+    render(SEPOLIA);
+    expect(resetSwitch).toHaveBeenCalledOnce();
   });
 
   it("names the network in the transaction and when it waits for the receipt", () => {

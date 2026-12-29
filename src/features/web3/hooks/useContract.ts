@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { useAccount, useSwitchChain, useWriteContract, useWaitForTransactionReceipt } from "wagmi";
 import { parseAbi } from "viem";
 import { MINT_CHAIN } from "@/features/web3/config/wagmi";
@@ -19,8 +19,12 @@ export function useContract() {
   // The wallet's own network, also when it is one the app doesn't know.
   const { chainId } = useAccount();
   const wrongNetwork = chainId !== MINT_CHAIN.id;
-  const { switchChain, isPending: isSwitching, isError: switchFailed } = useSwitchChain();
+  const { switchChain, isPending: isSwitching, isError: switchFailed, reset: resetSwitch } = useSwitchChain();
   const switchNetwork = useCallback(() => switchChain({ chainId: MINT_CHAIN.id }), [switchChain]);
+  // A refused switch is history once the wallet is on the right network.
+  useEffect(() => {
+    if (!wrongNetwork) resetSwitch();
+  }, [wrongNetwork, resetSwitch]);
 
   const { writeContract, data: hash, isPending } = useWriteContract();
   const { isLoading: isConfirming, isSuccess } = useWaitForTransactionReceipt({

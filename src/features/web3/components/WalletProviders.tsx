@@ -14,7 +14,11 @@ import "@rainbow-me/rainbowkit/styles.css";
 export function WalletProviders({ children }: { children: React.ReactNode }) {
   return (
     <WagmiProvider config={config}>
-      <RainbowKitProvider theme={darkTheme()}>{children}</RainbowKitProvider>
+      {/* 0 = connect on whatever network the wallet is on. Otherwise RainbowKit asks for Base Sepolia
+          first, and a refusal there would also block signing in. Minting asks by itself (#140). */}
+      <RainbowKitProvider theme={darkTheme()} initialChain={0}>
+        {children}
+      </RainbowKitProvider>
     </WagmiProvider>
   );
 }

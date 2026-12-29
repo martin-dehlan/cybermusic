@@ -8,11 +8,17 @@ const BASE_SEPOLIA_HEX = "0x14a34"; // 84532
  * (RainbowKit lists only announced wallets or its own entries, not a bare `window.ethereum`).
  * Signing happens in Node with `account`; the key never reaches the page. With `txHash` the wallet
  * "sends" transactions: it returns that hash and does nothing else, so no chain ever sees one.
+ * It starts on `chainIdHex` (Base Sepolia by default); with `refuseSwitch` its user declines every
+ * request to change the network.
  */
-export async function installMockWallet(page: Page, account: PrivateKeyAccount, opts: { txHash?: string } = {}) {
+export async function installMockWallet(
+  page: Page,
+  account: PrivateKeyAccount,
+  opts: { txHash?: string; chainIdHex?: string; refuseSwitch?: boolean } = {}
+) {
   await page.exposeFunction("__e2eSign", (message: string) => account.signMessage({ message }));
   await page.addInitScript(
-    ({ address, chainId, txHash }) => {
+    ({ address, chainId, txHash, refuseSwitch }) => {
       const listeners: Record<string, Array<(arg: unknown) => void>> = {};
       let chain = chainId;
       let approved = false; // like a real wallet: no accounts until the user approves a connect
@@ -38,6 +44,7 @@ export async function installMockWallet(page: Page, account: PrivateKeyAccount, 
             case "net_version":
               return String(parseInt(chain, 16));
             case "wallet_switchEthereumChain":
+              if (refuseSwitch) throw Object.assign(new Error("User rejected the request."), { code: 4001 });
               setChain((params as [{ chainId: string }])[0].chainId);
               return null;
             case "wallet_requestPermissions":
@@ -86,7 +93,7 @@ export async function installMockWallet(page: Page, account: PrivateKeyAccount, 
       window.addEventListener("eip6963:requestProvider", announce);
       announce();
     },
-    { address: account.address, chainId: BASE_SEPOLIA_HEX, txHash: opts.txHash }
+    { address: account.address, chainId: opts.chainIdHex ?? BASE_SEPOLIA_HEX, txHash: opts.txHash, refuseSwitch: opts.refuseSwitch }
   );
 }
 
