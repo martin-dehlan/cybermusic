@@ -22,6 +22,13 @@ if (!projectId && process.env.NODE_ENV === "production") {
   );
 }
 
+/**
+ * RainbowKit's `initialChain`. 0 = connect on whatever network the wallet is on; otherwise RainbowKit
+ * asks for Base Sepolia first, and a refusal there also blocks signing in (#140). With a WalletConnect
+ * id its default stays, because the Base Account wallet in that list cannot connect with 0.
+ */
+export const CONNECT_CHAIN_ID = projectId ? undefined : 0;
+
 export const config = projectId
   ? getDefaultConfig({ appName: "Cybermusic", projectId, chains, ssr: true })
   : createConfig({
