@@ -35,8 +35,9 @@ for (const { network, chainIdHex, refuseSwitch } of [
     await expect(signIn).toBeEnabled();
     await signIn.click();
 
+    // The idle connection of the test before may just have been closed (ECONNRESET): try again once.
     await expect
-      .poll(async () => (await (await page.request.get("/api/auth/session")).json())?.user?.address, {
+      .poll(async () => (await (await page.request.get("/api/auth/session", { maxRetries: 1 })).json())?.user?.address, {
         timeout: 15_000,
       })
       .toBe(account.address.toLowerCase());
