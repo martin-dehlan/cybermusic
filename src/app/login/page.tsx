@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { getProviders, signIn } from "next-auth/react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useRouter } from "next/navigation";
@@ -180,6 +181,17 @@ export default function LoginPage() {
             </span>
           )}
           A wallet is only needed to mint NFTs.
+        </p>
+        <p className="mt-3 text-xs text-zinc-400 text-center">
+          By signing in you accept the{" "}
+          <Link href="/terms" className="underline underline-offset-4 hover:text-white">
+            terms of use
+          </Link>
+          . How we handle your data is in the{" "}
+          <Link href="/privacy" className="underline underline-offset-4 hover:text-white">
+            privacy policy
+          </Link>
+          .
         </p>
       </div>
     </div>

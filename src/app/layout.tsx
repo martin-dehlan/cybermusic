@@ -68,6 +68,15 @@ export default function RootLayout({
                 <span>Stored on IPFS</span>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+                <Link href="/terms" className="text-zinc-400 hover:text-white transition">
+                  Terms
+                </Link>
+                <Link href="/privacy" className="text-zinc-400 hover:text-white transition">
+                  Privacy
+                </Link>
+                <Link href="/impressum" className="text-zinc-400 hover:text-white transition">
+                  Impressum
+                </Link>
                 <Link href="/notice" className="text-zinc-400 hover:text-white transition">
                   Report illegal content
                 </Link>

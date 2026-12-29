@@ -6,6 +6,7 @@ import {
   E2E_GITHUB_CLIENT_SECRET,
   E2E_GOOGLE_CLIENT_ID,
   E2E_GOOGLE_CLIENT_SECRET,
+  E2E_IMPRESSUM,
   E2E_MAIL_OUTBOX,
 } from "./e2e/auth";
 
@@ -56,6 +57,9 @@ export default defineConfig({
       GMAIL_REFRESH_TOKEN: "",
       GMAIL_SENDER: "",
       EMAIL_DEV_OUTBOX: E2E_MAIL_OUTBOX,
+      // Made up, so no run (or its trace) shows the real name and address from .env.
+      IMPRESSUM_NAME: E2E_IMPRESSUM.name,
+      IMPRESSUM_ADDRESS: E2E_IMPRESSUM.address,
       // A made-up address, so no e2e run can name the real contract from .env (e2e/mint-refresh.spec.ts).
       NEXT_PUBLIC_CONTRACT_ADDRESS: "0x00000000000000000000000000000000000000e2",
     },

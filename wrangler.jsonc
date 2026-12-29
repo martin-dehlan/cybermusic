@@ -23,6 +23,8 @@
   // AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET (Google login, #10),
   // GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN (email sign-in, #61; optional: without
   // them the login page has no email option).
+  // IMPRESSUM_NAME, IMPRESSUM_ADDRESS (/impressum, #45; personal data, so never in `vars`. Without them
+  // the page has no address and scripts/smoke-legal.mjs fails in production, warns on the preview).
   // `npm run cf:deploy:preview` refuses to deploy while one is missing (scripts/check-worker-secrets.mjs)
   // and checks the GitHub and Google redirects afterwards (smoke:preview). Later: PINATA_JWT.
   // NEXT_PUBLIC_* values are inlined at build time: export them in the shell before cf:build.

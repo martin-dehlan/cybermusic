@@ -31,6 +31,7 @@ src/
     social/            comments, notifications
     moderation/        reports of songs, tracks and comments, legal notices (/notice), the admin page (/admin) and its log
     storage/           uploads (IPFS)
+    legal/             terms, privacy policy, Impressum (docs/legal/terms-and-privacy.md)
     web3/              wallet config, SIWE signing, contract hooks, mint UI; lazy.tsx = the only entry to wallet UI (eslint-enforced)
   lib/                 shared platform; never imports from features/
     auth/              Auth.js config, SIWE verification, OAuth/wallet identities
@@ -105,6 +106,14 @@ A takedown needs a ground (law or rules), which one, why, and whether someone re
 `statements` in the same batch, and the uploader reads it on `/statements`: their own only, by
 session. The legal wording is in `src/features/moderation/legal.ts`, with the questions for a
 lawyer in `docs/legal/notice-and-action.md`.
+
+## Terms, privacy policy and Impressum
+
+`/terms`, `/privacy` and `/impressum` (M6.6) are static pages, linked in the footer. The Impressum's
+name and address are personal data and never in git: `GET /api/impressum` reads `IMPRESSUM_NAME` and
+`IMPRESSUM_ADDRESS` per request and answers 503 in production while one is missing. Whoever changes
+what is stored, for how long or by whom also changes `/privacy`. Questions for a lawyer:
+`docs/legal/terms-and-privacy.md`.
 
 ## Server bundle and CPU (Workers Free)
 
