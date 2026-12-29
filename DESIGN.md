@@ -24,6 +24,12 @@ Everything else is still Tailwind's `zinc` scale written in the components (`bg-
 Font: `body` in `globals.css` renders Arial. Geist Sans and Geist Mono are loaded in
 `src/app/layout.tsx`; only the `font-sans` and `font-mono` classes use them.
 
+## Forms on public pages
+
+`/notice` and `/statements` (#44) follow what is there: one `max-w-xl` column, `bg-zinc-900` inputs
+with `border-zinc-700`, hints in `text-xs text-zinc-400`, one white primary button. Inputs are
+`text-base` on phones, or iOS zooms in.
+
 ## Wallet UI
 
 RainbowKit's `darkTheme()`. Its styles only apply below an element with `data-rk`, which

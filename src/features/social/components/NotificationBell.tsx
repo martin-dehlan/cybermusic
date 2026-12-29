@@ -13,6 +13,15 @@ interface Notification {
   createdAt: number;
 }
 
+/** Where a notification leads when it is not to its song. */
+const PAGES: Record<string, string> = { moderation_takedown: "/statements" };
+
+function pageOf(n: Notification) {
+  // The id makes every notification its own address, so the admin page reads its list again.
+  if (n.type === "legal_notice") return `/admin?list=notices&new=${n.id}`;
+  return PAGES[n.type] ?? (n.songId ? `/song/${n.songId}` : "#");
+}
+
 export function NotificationBell() {
   const { userId, isLoggedIn } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -67,6 +76,7 @@ export function NotificationBell() {
     <div className="relative">
       <button
         onClick={() => { setOpen(!open); if (!open) markAllRead(); }}
+        aria-label="Notifications"
         className="relative w-8 h-8 flex items-center justify-center rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
       >
         <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor">
@@ -103,7 +113,7 @@ export function NotificationBell() {
                 notifications.slice(0, 20).map((n) => (
                   <Link
                     key={n.id}
-                    href={n.songId ? `/song/${n.songId}` : "#"}
+                    href={pageOf(n)}
                     onClick={() => setOpen(false)}
                     className={`block px-4 py-3 border-b border-zinc-800/50 hover:bg-zinc-800/50 transition ${
                       !n.read ? "bg-zinc-800/30" : ""

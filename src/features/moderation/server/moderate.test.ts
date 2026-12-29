@@ -80,6 +80,10 @@ const takedown = (type: ReportTargetType, deleteFiles = false): ModerateInput =>
   targetType: type,
   targetId: idOf(type),
   reason: "copyright",
+  ground: "law",
+  basis: "Copyright Act",
+  facts: "It is someone else's.",
+  source: "notice" as const,
   deleteFiles,
 });
 const at = (type: ReportTargetType) => ({ targetType: type, targetId: idOf(type) });

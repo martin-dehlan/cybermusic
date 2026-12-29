@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { ModerateInput, ModerateResult, ModerationList, ModerationListName } from "../schemas";
+import type { CloseNoticeInput, ModerateInput, ModerateResult, ModerationList, ModerationListName } from "../schemas";
 
 export type ListState<T> =
   | { kind: "loading" }
@@ -51,7 +51,7 @@ export function useModerationList<T>(list: ModerationListName, onAccess: (access
     setAttempt((n) => n + 1);
   }, []);
 
-  /** Adds the entries older than `before`. False when they could not be loaded. */
+  /** Adds the page after the entry `before`. False when they could not be loaded. */
   const loadMore = useCallback(
     async (before: number) => {
       const busy = (loadingMore: boolean) => setState((s) => (s.kind === "ready" ? { ...s, loadingMore } : s));
@@ -68,6 +68,20 @@ export function useModerationList<T>(list: ModerationListName, onAccess: (access
   );
 
   return { state, reload, retry, loadMore };
+}
+
+/** Close a notice; the HTTP status, 0 when there was no answer. */
+export async function sendNoticeClosed(input: CloseNoticeInput): Promise<number> {
+  try {
+    const res = await fetch("/api/admin/notices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    return res.status;
+  } catch {
+    return 0;
+  }
 }
 
 /** Send one decision. */

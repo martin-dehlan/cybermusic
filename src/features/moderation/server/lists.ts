@@ -8,7 +8,7 @@ import { loadTargets, publicTarget } from "./targets";
  * reader itself: for anyone who is not an admin right now it finds no rows, even if a route
  * forgot requireAdmin().
  */
-const READER_IS_ADMIN = "EXISTS (SELECT 1 FROM users me WHERE me.id = ? AND me.is_admin = 1)";
+export const READER_IS_ADMIN = "EXISTS (SELECT 1 FROM users me WHERE me.id = ? AND me.is_admin = 1)";
 
 export const QUEUE_PAGE = 20;
 export const LOG_PAGE = 30;
@@ -20,6 +20,7 @@ interface QueueRow {
   target_id: number;
   report_count: number;
   last_report_id: number;
+  by_others: number;
   id: number;
   audio_url: string;
   reason: string;
@@ -31,7 +32,8 @@ interface QueueRow {
 export async function listQueue(db: Db, adminId: string): Promise<ModerationList<QueueItem>> {
   const rows = await db.all<QueueRow>(
     `WITH page AS (
-       SELECT target_type, target_id, COUNT(*) AS report_count, MIN(id) AS first_id, MAX(id) AS last_report_id
+       SELECT target_type, target_id, COUNT(*) AS report_count, MIN(id) AS first_id, MAX(id) AS last_report_id,
+              MAX(reporter_id IS NOT ?) AS by_others
        FROM reports
        WHERE action_id IS NULL AND ${READER_IS_ADMIN}
        GROUP BY target_type, target_id
@@ -46,6 +48,7 @@ export async function listQueue(db: Db, adminId: string): Promise<ModerationList
      )
      SELECT * FROM shown WHERE n <= ? ORDER BY first_id, id DESC`,
     adminId,
+    adminId,
     QUEUE_PAGE + 1,
     REPORTS_SHOWN
   );
@@ -57,6 +60,7 @@ export async function listQueue(db: Db, adminId: string): Promise<ModerationList
     const item = items.get(key) ?? {
       target: publicTarget(target),
       reportCount: r.report_count,
+      reportedByOthers: r.by_others === 1,
       lastReportId: r.last_report_id,
       reports: [],
     };
@@ -85,7 +89,7 @@ interface ActionRow {
 
 const ACTION_COLUMNS =
   "a.id, a.action, a.target_type, a.target_id, u.name AS admin_name, a.reason, a.note, a.created_at";
-const NEWEST = Number.MAX_SAFE_INTEGER;
+export const NEWEST = Number.MAX_SAFE_INTEGER;
 
 /** Everything admins did, newest first. */
 export async function listLog(db: Db, adminId: string, before = NEWEST): Promise<ModerationList<ActionEntry>> {
@@ -152,4 +156,4 @@ const entry = (r: ActionRow, target: ActionEntry["target"]): ActionEntry => ({
 });
 
 /** The queries read one row more than a page, to know whether there is more. */
-const page = <T>(items: T[], size: number): ModerationList<T> => ({ items: items.slice(0, size), more: items.length > size });
+export const page = <T>(items: T[], size: number): ModerationList<T> => ({ items: items.slice(0, size), more: items.length > size });

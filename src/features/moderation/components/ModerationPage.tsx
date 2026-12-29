@@ -2,21 +2,43 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { attachGatewayFallback } from "@/features/storage/gateway";
 import { useModerationList, type ListState } from "../hooks/useModeration";
-import type { ActionEntry, ModerationListName, ModerationTarget, QueueItem, ReportEntry, ReportReason, TakedownItem } from "../schemas";
-import { dateTime, FOCUS, reasonText, targetTitle } from "./common";
+import {
+  NOTICE_CATEGORIES,
+  type ActionEntry,
+  type ModerationListName,
+  type ModerationTarget,
+  type NoticeCategory,
+  type NoticeItem,
+  type QueueItem,
+  type ReportEntry,
+  type ReportReason,
+  type TakedownItem,
+} from "../schemas";
+import { dateTime, deletedText, FOCUS, OUTCOMES, reasonText, targetTitle } from "./common";
+import { CloseNoticeDialog } from "./CloseNoticeDialog";
 import { DecisionDialog, type Decision } from "./DecisionDialog";
 
-const TABS: Record<ModerationListName, string> = { reports: "Open reports", takedowns: "Taken down", log: "Log" };
+const TABS: Record<ModerationListName, string> = {
+  reports: "Open reports",
+  notices: "Legal notices",
+  takedowns: "Taken down",
+  log: "Log",
+  closed_notices: "Closed notices",
+};
 const BUTTON = `px-3 py-1.5 border border-zinc-700 rounded-lg text-sm hover:bg-zinc-800 transition ${FOCUS}`;
 const DANGER = `px-3 py-1.5 border border-red-900 text-red-400 rounded-lg text-sm hover:bg-red-950 transition ${FOCUS}`;
 
-/** The admin's page (M6.4): open reports, what is down, and the log of decisions. */
+/** The admin's page (M6.4): legal notices (M6.5), open reports, what is down, and the log of decisions. */
 export function ModerationPage({ notFound }: { /** Shown to everyone who is not an admin. */ notFound: ReactNode }) {
-  const [tab, setTab] = useState<ModerationListName>("reports");
+  // The open list is in the address, so the notification about a legal notice can link to it.
+  const params = useSearchParams();
+  const linked = params.get("list");
+  const tab = linked && Object.hasOwn(TABS, linked) ? (linked as ModerationListName) : "reports";
   const [access, setAccess] = useState<"unknown" | "signedOut" | "denied" | "ok">("unknown");
   const heading = useRef<HTMLHeadingElement>(null);
   const shared = {
@@ -49,7 +71,7 @@ export function ModerationPage({ notFound }: { /** Shown to everyone who is not 
               <button
                 key={name}
                 type="button"
-                onClick={() => setTab(name)}
+                onClick={() => window.history.replaceState(null, "", `?list=${name}`)}
                 aria-pressed={tab === name}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition ${FOCUS} ${tab === name ? "bg-zinc-800 text-white" : "text-zinc-400 hover:text-white"}`}
               >
@@ -62,6 +84,27 @@ export function ModerationPage({ notFound }: { /** Shown to everyone who is not 
       {tab === "reports" && <Queue {...shared} />}
       {tab === "takedowns" && <Takedowns {...shared} />}
       {tab === "log" && <Log {...shared} />}
+      {/* Another notification: read the list again. */}
+      {tab === "notices" && <Notices key={params.get("new")} {...shared} />}
+      {tab === "closed_notices" && <ClosedNotices {...shared} />}
+    </div>
+  );
+}
+
+function Placeholders() {
+  return (
+    <div aria-busy="true" aria-label="Loading" className="space-y-4">
+      <Skeleton className="h-40" />
+      <Skeleton className="h-40" />
+    </div>
+  );
+}
+
+/** What the static page shows until the browser has read the address. */
+export function ModerationPlaceholder() {
+  return (
+    <div className="w-full max-w-4xl mx-auto px-4 py-8">
+      <Placeholders />
     </div>
   );
 }
@@ -81,7 +124,7 @@ function Queue({ onAccess, onDecided }: ListProps) {
         retry={retry}
         empty="No open reports."
         keyOf={(i) => `${i.target.type}-${i.target.id}`}
-        render={({ target, reports, reportCount, lastReportId }) => (
+        render={({ target, reports, reportCount, reportedByOthers, lastReportId }) => (
           <>
             <Heading target={target} />
             <Content target={target} />
@@ -90,7 +133,7 @@ function Queue({ onAccess, onDecided }: ListProps) {
               {target.exists && !target.isDown && (
                 <button
                   type="button"
-                  onClick={() => setDecision({ action: "takedown", target, reason: commonReason(reports) })}
+                  onClick={() => setDecision({ action: "takedown", target, reason: commonReason(reports), source: reportedByOthers ? "notice" : undefined })}
                   className={DANGER}
                 >
                   Take down
@@ -105,6 +148,129 @@ function Queue({ onAccess, onDecided }: ListProps) {
         footer={state.kind === "ready" && state.more ? <p className="text-sm text-zinc-400">More reports follow once these are handled.</p> : null}
       />
       <Decide decision={decision} close={() => setDecision(null)} reload={reload} onDecided={onDecided} />
+    </>
+  );
+}
+
+/** The nearest takedown reason, as a preset. */
+const REASON_OF: Record<NoticeCategory, ReportReason> = {
+  copyright: "copyright",
+  privacy: "other",
+  hate: "abuse",
+  child: "sexual",
+  fraud: "spam",
+  other: "other",
+};
+
+function Notices({ onAccess, onDecided }: ListProps) {
+  const { state, reload, retry, more } = useList<NoticeItem>("notices", onAccess, "Show more");
+  const [decision, setDecision] = useState<Decision | null>(null);
+  const [closing, setClosing] = useState<NoticeItem | null>(null);
+  const closed = useRef(false);
+  return (
+    <>
+      <List
+        state={state}
+        retry={retry}
+        empty="No open notices."
+        keyOf={(n) => n.id}
+        render={(notice) => {
+          const { target } = notice;
+          return (
+            <>
+              <Notice notice={notice} />
+              {target?.exists && !target.isDown && target.type === "song" && (
+                <p className="text-sm text-zinc-400">To take down only a track or a comment, open the song and report it there.</p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {target?.exists && !target.isDown && (
+                  <button
+                    type="button"
+                    onClick={() => setDecision({ action: "takedown", target, reason: REASON_OF[notice.category as NoticeCategory], ground: "law", source: "notice" })}
+                    className={DANGER}
+                  >
+                    Take down
+                  </button>
+                )}
+                <button type="button" onClick={() => setClosing(notice)} className={BUTTON}>
+                  Answer and close
+                </button>
+              </div>
+            </>
+          );
+        }}
+        footer={more}
+      />
+      <Decide decision={decision} close={() => setDecision(null)} reload={reload} onDecided={onDecided} />
+      <CloseNoticeDialog
+        notice={closing}
+        onDone={() => {
+          closed.current = true;
+          setClosing(null);
+          reload();
+        }}
+        // Runs once more after the dialog has closed, like in Decide.
+        onClose={() => {
+          setClosing(null);
+          if (closed.current) onDecided();
+          closed.current = false;
+        }}
+      />
+    </>
+  );
+}
+
+function ClosedNotices({ onAccess }: ListProps) {
+  const { state, retry, more } = useList<NoticeItem>("closed_notices", onAccess);
+  return (
+    <List
+      state={state}
+      retry={retry}
+      empty="No closed notices."
+      keyOf={(n) => n.id}
+      render={(notice) => (
+        <>
+          <Notice notice={notice} />
+          {notice.closed && (
+            <div className="text-sm text-zinc-400 space-y-1">
+              <p>
+                Closed by {notice.closed.adminName ?? "an admin"}, {dateTime(notice.closed.at)}. {OUTCOMES[notice.closed.outcome]}
+              </p>
+              {notice.closed.answer && <p className="whitespace-pre-line break-words">Answer: {notice.closed.answer}</p>}
+            </div>
+          )}
+        </>
+      )}
+      footer={more}
+    />
+  );
+}
+
+/** What came in, as plain text: the link the sender gave is never made clickable. */
+function Notice({ notice }: { notice: NoticeItem }) {
+  const { target } = notice;
+  return (
+    <>
+      <div className="text-sm">
+        <p className="font-medium">
+          {NOTICE_CATEGORIES[notice.category as NoticeCategory] ?? notice.category}{" "}
+          <span className="font-normal text-zinc-400">
+            <span className="font-mono">{notice.reference}</span>, {dateTime(notice.createdAt)}
+          </span>
+        </p>
+        <p className="text-zinc-400 break-words">From {[notice.name, notice.email].filter(Boolean).join(", ") || "someone who gave no name"}</p>
+        <p className="text-zinc-400 break-all">Link given: {notice.location}</p>
+      </div>
+      <p className="text-sm text-zinc-300 whitespace-pre-line break-words">{notice.explanation}</p>
+      {target ? (
+        <>
+          <Heading target={target} />
+          <Content target={target} />
+          {target.exists && target.isDown && <p className="text-sm text-zinc-400">This is taken down now.</p>}
+        </>
+      ) : (
+        <p className="text-sm text-zinc-400">The link is not a song, track or comment here. Look for it by hand before you open the link.</p>
+      )}
     </>
   );
 }
@@ -167,8 +333,8 @@ function Log({ onAccess }: ListProps) {
   );
 }
 
-/** A list, its "Show older" button, and what its answer says about access. */
-function useList<T>(name: ModerationListName, onAccess: ListProps["onAccess"]) {
+/** A list, its button for the next page, and what its answer says about access. */
+function useList<T>(name: ModerationListName, onAccess: ListProps["onAccess"], moreLabel = "Show older") {
   const { state, reload, retry, loadMore } = useModerationList<T>(name, onAccess);
   const { toast } = useToast();
   const last = state.kind === "ready" ? (state.items.at(-1) as { id?: number } | undefined)?.id : undefined;
@@ -178,11 +344,11 @@ function useList<T>(name: ModerationListName, onAccess: ListProps["onAccess"]) {
         type="button"
         disabled={state.loadingMore}
         onClick={async () => {
-          if (!(await loadMore(last))) toast("Older entries could not be loaded. Try again.", "error");
+          if (!(await loadMore(last))) toast("More entries could not be loaded. Try again.", "error");
         }}
         className={`${BUTTON} disabled:opacity-50`}
       >
-        {state.loadingMore ? "Loading…" : "Show older"}
+        {state.loadingMore ? "Loading…" : moreLabel}
       </button>
     ) : null;
   return { state, reload, retry, more };
@@ -230,12 +396,7 @@ function List<T>({ state, retry, empty, keyOf, render, footer }: ListViewProps<T
     );
   }
   if (state.kind !== "ready") {
-    return (
-      <div aria-busy="true" aria-label="Loading" className="space-y-4">
-        <Skeleton className="h-40" />
-        <Skeleton className="h-40" />
-      </div>
-    );
+    return <Placeholders />;
   }
   if (state.items.length === 0) return <p className="text-zinc-400 text-center py-12">{empty}</p>;
   return (
@@ -276,7 +437,8 @@ function Heading({ target }: { target: ModerationTarget }) {
 
 /** What the admin judges: the comment, or the audio. */
 function Content({ target }: { target: ModerationTarget }) {
-  if (!target.exists) return <p className="text-sm text-zinc-400">Its owner deleted it, so there is nothing left to take down.</p>;
+  const deleted = deletedText(target);
+  if (deleted) return <p className="text-sm text-zinc-400">{deleted}</p>;
   return (
     <>
       {target.type === "comment" && (
@@ -324,6 +486,7 @@ function Facts({ entry, verb }: { entry: ActionEntry; verb: string }) {
   return (
     <div className="text-sm text-zinc-400 space-y-1">
       <p>
+        {entry.action === "takedown" && `No. ${entry.id}: `}
         {verb} by {entry.adminName ?? "an admin"}, {dateTime(entry.createdAt)}
       </p>
       {entry.reason && <p>Reason: {reasonText(entry.reason)}</p>}

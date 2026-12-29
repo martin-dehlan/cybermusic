@@ -48,7 +48,10 @@ export async function moderate(
     });
   }
   if (input.action === "restore") batch.push(log("restore", null), ...reopenEmptyTracks(target));
-  if (input.action === "takedown") batch.push(log("takedown", input.reason));
+  if (input.action === "takedown") {
+    batch.push(log("takedown", input.reason));
+    if (target.uploaderId) batch.push(statementOfReasons(target, target.uploaderId, input, now));
+  }
   // The files of an earlier try too: their URLs are cleared, so only the log still knows them.
   // Not the stock covers: they are ours, not the uploader's, and one replaces a deleted cover.
   const stock = cidsOf(COVER_IMAGES);
@@ -146,19 +149,42 @@ function reopenEmptyTracks(target: LoadedTarget): BatchStatement[] {
   ];
 }
 
-/** What the uploader reads. Never who reported it, nor the admin's note. */
-function uploaderMessage(target: LoadedTarget, input: ModerateInput): string | null {
-  const what = {
+const uploadersName = (target: LoadedTarget): string =>
+  ({
     song: `Your song "${target.songName}"`,
     track: `Your ${target.label} track on "${target.songName}"`,
     comment: `Your comment on "${target.songName}"`,
-  }[target.type];
+  })[target.type];
+
+/** What the uploader reads on /statements (M6.5). It never names who reported it. */
+function statementOfReasons(
+  target: LoadedTarget,
+  uploaderId: string,
+  input: Extract<ModerateInput, { action: "takedown" }>,
+  now: number
+): BatchStatement {
+  return {
+    sql: `INSERT INTO statements (action_id, user_id, what, quote, reason, ground, basis, facts, source, created_at)
+          SELECT MAX(id), ?, ?, ?, ?, ?, ?, ?, ?, ? FROM moderation_actions
+          WHERE target_type = ? AND target_id = ? AND action = 'takedown'`,
+    params: [
+      uploaderId, uploadersName(target), target.type === "comment" ? target.label : null,
+      input.reason, input.ground, input.basis, input.facts, input.source, now,
+      target.type, target.id,
+    ],
+  };
+}
+
+/** The short notification. Never who reported it, nor the admin's note. */
+function uploaderMessage(target: LoadedTarget, input: ModerateInput): string | null {
+  const what = uploadersName(target);
   if (input.action === "restore") {
     return target.songIsDown && target.type !== "song"
       ? `${what} is no longer taken down, but the song still is.`
       : `${what} is visible again.`;
   }
   if (input.action !== "takedown") return null;
+  // "Something else" says nothing here; the statement does.
   const why = input.reason === "other" ? "" : ` Reason: ${REPORT_REASONS[input.reason as ReportReason]}.`;
   return `${what} was taken down.${why}${input.deleteFiles ? ` Its files were removed from the ${target.type}.` : ""}`;
 }

@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Providers } from "./providers";
+import Link from "next/link";
+import { CONTACT_EMAIL } from "@/features/moderation/legal";
 import { Navbar } from "@/components/Navbar";
 import "./globals.css";
 
@@ -65,7 +67,13 @@ export default function RootLayout({
                 <span>&middot;</span>
                 <span>Stored on IPFS</span>
               </div>
-              <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+                <Link href="/notice" className="text-zinc-400 hover:text-white transition">
+                  Report illegal content
+                </Link>
+                <a href={`mailto:${CONTACT_EMAIL}`} className="text-zinc-400 hover:text-white transition">
+                  Contact
+                </a>
                 <a
                   href="https://github.com/xxceonxx/cybermusic"
                   target="_blank"

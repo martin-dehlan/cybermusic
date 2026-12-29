@@ -44,7 +44,8 @@ export function generateCode(): string {
   }
 }
 
-async function hmacHex(secret: string, data: string): Promise<string> {
+/** Also keys the client IP in other limits (features/moderation/server/notices.ts). */
+export async function hmacHex(secret: string, data: string): Promise<string> {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [
     "sign",

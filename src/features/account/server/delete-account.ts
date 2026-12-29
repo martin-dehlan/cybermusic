@@ -13,6 +13,8 @@ import { cidsOf, releaseCids, releaseUserUploads, type UnpinReport } from "@/fea
  * - Tracks the user claimed but never uploaded to are opened again.
  * - Reports they sent stay for the moderators, without their id and their own words (M6.3).
  * - What they decided as an admin stays in the log without their id (M6.4, ON DELETE SET NULL).
+ * - Statements of reasons they were given go (M6.5, cascade). Notices of illegal content stay: they
+ *   are sent without an account and nothing links them to one.
  * - Their comments and notifications go, their sessions end, their sign-in identities go.
  * - Their uploads that nothing uses any more are unpinned. Files still used by a song that
  *   stays keep their `uploads` row, now under the placeholder, so the quota and a later
@@ -106,7 +108,7 @@ export async function deleteAccount(
       sql: "DELETE FROM email_login_codes WHERE email IN (SELECT provider_account_id FROM user_identities WHERE user_id = ? AND provider = 'email')",
       params: [userId],
     },
-    // Cascades: identities, sessions, pending uploads.
+    // Cascades: identities, sessions, pending uploads, statements of reasons.
     { sql: "DELETE FROM users WHERE id = ?", params: [userId] },
   ]);
 
