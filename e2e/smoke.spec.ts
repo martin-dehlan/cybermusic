@@ -108,6 +108,7 @@ test("login page offers wallet sign-in and no password field", async ({ page }) 
   await page.goto("/login");
   const main = page.getByRole("main");
   await expect(main.getByRole("button", { name: /connect wallet/i })).toBeVisible();
+  await expect(main.getByRole("button", { name: /continue with google/i })).toBeVisible();
   await expect(main.getByRole("button", { name: /continue with github/i })).toBeVisible();
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
 });

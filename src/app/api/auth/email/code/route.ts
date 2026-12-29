@@ -25,7 +25,7 @@ export const POST = withErrors(async (req) => {
   const issued = await issueCode(db, authSecret(), email, Math.floor(Date.now() / 1000), clientIp(req));
   if (!issued.ok) {
     if (issued.reason === "budget") {
-      throw new HttpError(503, "Email sign-in is busy today. Sign in with a wallet or GitHub.", { busy: true });
+      throw new HttpError(503, "Email sign-in is busy today. Sign in another way.", { busy: true });
     }
     throw TooMany(
       issued.reason === "too-soon" ? "Wait a minute before asking for a new code" : "Too many codes asked for. Try again later.",
