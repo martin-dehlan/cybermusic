@@ -168,11 +168,11 @@ export function PrivacyPage() {
           <li>songs that other people added tracks to, and songs prepared for minting</li>
           <li>your tracks in other people&apos;s songs</li>
           <li>that a report was made, without who made it and what they wrote</li>
-          <li>our internal log of decisions</li>
+          <li>our internal log of decisions, which can include a short note by us</li>
         </List>
         <p>
-          Notices of illegal content and emails in our mailbox are not linked to an account, so they stay too. Write to us if you want
-          yours deleted.
+          Deleting your account does not delete notices of illegal content or emails in our mailbox. Write to us if you want yours
+          deleted.
         </p>
       </Section>
 
