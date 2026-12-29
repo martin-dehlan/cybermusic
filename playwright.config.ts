@@ -57,6 +57,9 @@ export default defineConfig({
       GMAIL_REFRESH_TOKEN: "",
       GMAIL_SENDER: "",
       EMAIL_DEV_OUTBOX: E2E_MAIL_OUTBOX,
+      // Empty like the deployment: with an id from .env, connecting asks for Base Sepolia first
+      // (CONNECT_CHAIN_ID) and e2e/wallet-browser.spec.ts would fail.
+      NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID: "",
       // Made up, so no run (or its trace) shows the real name and address from .env.
       IMPRESSUM_NAME: E2E_IMPRESSUM.name,
       IMPRESSUM_ADDRESS: E2E_IMPRESSUM.address,
