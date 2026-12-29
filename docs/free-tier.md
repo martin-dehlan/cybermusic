@@ -14,7 +14,8 @@ Never modify chainship resources. Figures checked against the live docs on 2026-
 | Workers per account | 100 | 1 | preview + production = 2 |
 | Subrequests | 50/request; D1 queries count | | batch D1 queries (`db.batch` = 1) |
 | D1 | 5M rows read/day, 100k rows written/day, 10 DBs, 500 MB/DB, 5 GB total | none | batch counters and notifications; anonymous requests never write (SIWE nonces are stateless for this reason) |
-| KV | 100k reads/day, **1k writes/day**, 1k deletes/lists/day | none | no per-request writes: rate limiting moves off KV (#6) |
+| KV | 100k reads/day, **1k writes/day**, 1k deletes/lists/day | none | not used: no per-request writes (#6) |
+| Rate Limiting binding | no quota or price in the docs (checked 2026-12-29); windows of 10 or 60 s only | | one binding per limit in `wrangler.jsonc`; approximate and per location, so exact or longer limits are counted in D1 |
 | Workers Logs | 0.5 GB/day ingestion, 7 days retention (Observability pricing from 2026-12-01) | | log one line per error, not per request |
 | R2 | needs a card | | not used (OpenNext uses the static-assets cache) |
 | Pinata | 1 GB storage, 10 GB bandwidth, ~500 files, ~10k requests (per month, page is not explicit) | | compress audio in the browser, per-user quota (#24, #25); 500 files is the tightest limit |

@@ -14,7 +14,7 @@ import { createNotice } from "@/features/moderation/server/notices";
  */
 export const POST = withErrors(async (req) => {
   if (!isSameOriginRequest(req.headers)) throw Forbidden("Cross-site request");
-  await rateLimit(req, { limit: 20, windowMs: 10 * 60_000, scope: "notice" });
+  await rateLimit(req, { limit: 20, windowMs: 60_000, scope: "notice" });
   const notice = await parseSmallJson(req, createNoticeSchema, NOTICE_BODY_MAX);
   const result = await createNotice(await getDb(), { ip: clientIp(req), secret: authSecret() }, new URL(req.url).host, notice);
   return NextResponse.json(result, { status: 201, headers: { "Cache-Control": "no-store" } });

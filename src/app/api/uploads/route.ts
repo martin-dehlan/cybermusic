@@ -10,7 +10,7 @@ import { createUpload } from "@/features/storage/server/uploads";
 
 /** Sign a short-lived upload URL. The browser sends the file straight to Pinata with it. */
 export const POST = withErrors(async (req) => {
-  await rateLimit(req as NextRequest, { limit: 20, windowMs: 5 * 60_000, scope: "uploads:sign" });
+  await rateLimit(req as NextRequest, { limit: 20, windowMs: 60_000, scope: "uploads:sign" });
   const input = await parseJson(req, createUploadSchema);
   const userId = await requireUserId();
   const pinata = getPinata(new URL(req.url).origin);

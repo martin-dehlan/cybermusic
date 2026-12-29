@@ -14,7 +14,7 @@ import { MailError, canSendMail, sendMail } from "@/lib/mail";
  */
 export const POST = withErrors(async (req) => {
   if (!isSameOriginRequest(req.headers)) throw Forbidden("Cross-site request");
-  await rateLimit(req, { limit: 10, windowMs: 10 * 60_000, scope: "email-code-send" });
+  await rateLimit(req, { limit: 10, windowMs: 60_000, scope: "email-code-send" });
   if (!canSendMail()) throw new HttpError(503, "Email sign-in is not available");
 
   const body = (await req.json().catch(() => null)) as { email?: unknown } | null;

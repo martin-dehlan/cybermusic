@@ -84,7 +84,6 @@ Change the policy **before** setting one of these:
 
 - `NEXT_PUBLIC_SENTRY_DSN`: error reports from the browser to Sentry.
 - `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`: wallet connections through WalletConnect's servers.
-- A `RATE_LIMIT_KV` binding: it would store plain IP addresses for a short time (`src/lib/rate-limit.ts`).
 - `BASE_SEPOLIA_RPC_URL`, `BASE_RPC_URL`: signature checks would go to that provider, not to Base.
 
 ## Where the retention facts come from
