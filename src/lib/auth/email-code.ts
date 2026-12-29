@@ -6,8 +6,8 @@ import type { Db } from "@/lib/db";
  * adapter, which this app doesn't use (JWT sessions + auth_sessions), so the code lives in
  * D1 (email_login_codes) and a Credentials provider checks it.
  *
- * Limits are in the database, not the in-memory rate limiter: on Workers that one is per
- * isolate, so it can't stop a spread-out guesser on its own.
+ * Limits are in the database, not only in rateLimit(): on Workers that one is approximate, per
+ * location and per minute, so it can't stop a spread-out guesser on its own.
  */
 
 export const CODE_TTL_S = 10 * 60;

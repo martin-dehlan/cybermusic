@@ -1,6 +1,11 @@
-import { describe, it, expect, vi } from "vitest";
-import { rateLimit } from "./rate-limit";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { RATE_LIMIT_BINDINGS, RATE_LIMIT_WINDOW_MS, rateLimit } from "./rate-limit";
 import { HttpError } from "./api-error";
+import { cfEnv } from "./cf-env";
+
+vi.mock("./cf-env", () => ({ cfEnv: vi.fn(async () => null) }));
 
 function makeReq(ip: string): Parameters<typeof rateLimit>[0] {
   return {
@@ -11,21 +16,21 @@ function makeReq(ip: string): Parameters<typeof rateLimit>[0] {
 describe("rateLimit (in-memory fallback)", () => {
   it("allows up to limit within window", async () => {
     const req = makeReq("10.0.0.1");
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       await expect(
-        rateLimit(req, { limit: 3, windowMs: 1000, scope: "test-ok" })
+        rateLimit(req, { limit: 5, windowMs: 60_000, scope: "test-ok" })
       ).resolves.toBeUndefined();
     }
   });
 
   it("throws 429 when limit exceeded", async () => {
     const req = makeReq("10.0.0.2");
-    for (let i = 0; i < 3; i++) {
-      await rateLimit(req, { limit: 3, windowMs: 10_000, scope: "test-over" });
+    for (let i = 0; i < 5; i++) {
+      await rateLimit(req, { limit: 5, windowMs: 60_000, scope: "test-over" });
     }
     let err: unknown;
     try {
-      await rateLimit(req, { limit: 3, windowMs: 10_000, scope: "test-over" });
+      await rateLimit(req, { limit: 5, windowMs: 60_000, scope: "test-over" });
     } catch (e) {
       err = e;
     }
@@ -36,14 +41,14 @@ describe("rateLimit (in-memory fallback)", () => {
   it("resets after window elapses", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: false });
     const req = makeReq("10.0.0.3");
-    await rateLimit(req, { limit: 1, windowMs: 500, scope: "test-reset" });
+    for (let i = 0; i < 5; i++) await rateLimit(req, { limit: 5, windowMs: 60_000, scope: "test-reset" });
     await expect(
-      rateLimit(req, { limit: 1, windowMs: 500, scope: "test-reset" })
+      rateLimit(req, { limit: 5, windowMs: 60_000, scope: "test-reset" })
     ).rejects.toBeInstanceOf(HttpError);
 
-    vi.advanceTimersByTime(600);
+    vi.advanceTimersByTime(60_100);
     await expect(
-      rateLimit(req, { limit: 1, windowMs: 500, scope: "test-reset" })
+      rateLimit(req, { limit: 5, windowMs: 60_000, scope: "test-reset" })
     ).resolves.toBeUndefined();
     vi.useRealTimers();
   });
@@ -51,17 +56,17 @@ describe("rateLimit (in-memory fallback)", () => {
   it("isolates different IPs", async () => {
     const reqA = makeReq("10.0.0.4");
     const reqB = makeReq("10.0.0.5");
-    await rateLimit(reqA, { limit: 1, windowMs: 10_000, scope: "test-ips" });
+    for (let i = 0; i < 5; i++) await rateLimit(reqA, { limit: 5, windowMs: 60_000, scope: "test-ips" });
     await expect(
-      rateLimit(reqB, { limit: 1, windowMs: 10_000, scope: "test-ips" })
+      rateLimit(reqB, { limit: 5, windowMs: 60_000, scope: "test-ips" })
     ).resolves.toBeUndefined();
   });
 
   it("isolates different scopes", async () => {
     const req = makeReq("10.0.0.6");
-    await rateLimit(req, { limit: 1, windowMs: 10_000, scope: "scope-a" });
+    for (let i = 0; i < 5; i++) await rateLimit(req, { limit: 5, windowMs: 60_000, scope: "scope-a" });
     await expect(
-      rateLimit(req, { limit: 1, windowMs: 10_000, scope: "scope-b" })
+      rateLimit(req, { limit: 5, windowMs: 60_000, scope: "scope-b" })
     ).resolves.toBeUndefined();
   });
 });
@@ -72,8 +77,51 @@ describe("rateLimit with a plain Request (Auth.js authorize)", () => {
     const req = new Request("http://localhost/api/auth/callback/siwe", {
       headers: { "x-forwarded-for": "203.0.113.77" },
     });
-    for (let i = 0; i < 3; i++) await rateLimit(req, { limit: 3, windowMs: 60_000, scope: "plain-request-test" });
-    await expect(rateLimit(req, { limit: 3, windowMs: 60_000, scope: "plain-request-test" })).rejects.toMatchObject({ status: 429 });
+    for (let i = 0; i < 5; i++) await rateLimit(req, { limit: 5, windowMs: 60_000, scope: "plain-request-test" });
+    await expect(rateLimit(req, { limit: 5, windowMs: 60_000, scope: "plain-request-test" })).rejects.toMatchObject({ status: 429 });
+  });
+});
+
+describe("rateLimit in the Worker", () => {
+  afterEach(() => {
+    vi.mocked(cfEnv).mockImplementation(async () => null);
+  });
+
+  const req = { headers: new Headers({ "cf-connecting-ip": "203.0.113.5", "x-forwarded-for": "1.2.3.4" }) };
+
+  it("asks the binding of its limit, keyed by scope and the address Cloudflare saw", async () => {
+    const limit = vi.fn(async () => ({ success: true }));
+    vi.mocked(cfEnv).mockResolvedValue({ RATE_LIMIT_10: { limit } });
+    await rateLimit(req, { limit: 10, windowMs: 60_000, scope: "worker" });
+    expect(limit).toHaveBeenCalledExactlyOnceWith({ key: "worker:203.0.113.5" });
+  });
+
+  it("throws 429 with a wait when the binding refuses", async () => {
+    vi.mocked(cfEnv).mockResolvedValue({ RATE_LIMIT_10: { limit: async () => ({ success: false }) } });
+    await expect(rateLimit(req, { limit: 10, windowMs: 60_000, scope: "worker" })).rejects.toMatchObject({
+      status: 429,
+      details: { retryAfter: 60 },
+    });
+  });
+
+  it("fails instead of counting in memory when the binding is missing", async () => {
+    vi.mocked(cfEnv).mockResolvedValue({});
+    await expect(rateLimit(req, { limit: 10, windowMs: 60_000, scope: "worker" })).rejects.toThrow("RATE_LIMIT_10");
+  });
+
+  it("has every binding in wrangler.jsonc, with the same limit and window, and no KV", () => {
+    const { config } = ts.parseConfigFileTextToJson("wrangler.jsonc", readFileSync("wrangler.jsonc", "utf8"));
+    const configured = config.ratelimits.map((r: { name: string; simple: { limit: number; period: number } }) => [
+      r.name,
+      r.simple.limit,
+      r.simple.period * 1000,
+    ]);
+    expect(configured).toEqual(
+      Object.entries(RATE_LIMIT_BINDINGS).map(([limit, name]) => [name, Number(limit), RATE_LIMIT_WINDOW_MS])
+    );
+    const ids = config.ratelimits.map((r: { namespace_id: string }) => r.namespace_id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(config.kv_namespaces).toBeUndefined();
   });
 });
 

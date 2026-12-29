@@ -13,7 +13,8 @@ type Ctx = { params: Promise<{ id: string }> };
 
 /** The browser reports the Pinata file id; the server checks it with Pinata and records it. */
 export const POST = withErrors<Ctx>(async (req, { params }) => {
-  await rateLimit(req as NextRequest, { limit: 30, windowMs: 5 * 60_000, scope: "uploads:complete" });
+  // Few per minute: every call is a Pinata request, and Pinata Free caps those and the file count.
+  await rateLimit(req as NextRequest, { limit: 10, windowMs: 60_000, scope: "uploads:complete" });
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) throw NotFound("Upload not found");
   const { fileId } = await parseJson(req, completeUploadSchema);

@@ -7,8 +7,8 @@ import { installMockWallet } from "./mock-wallet";
 import { SIWE_STATEMENTS, type SiwePurpose } from "../src/lib/auth/siwe-shared";
 
 // Own rate-limit bucket (keyed by client IP): parallel specs all come from localhost and
-// share the 10/min connect-wallet limit otherwise. This relies on rate-limit.ts trusting
-// x-forwarded-for; when #6 switches to cf-connecting-ip, change this along with it.
+// share the 10/min connect-wallet limit otherwise. This works on Node only: in the
+// Worker, clientIp() reads cf-connecting-ip, which a client can't set.
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.42" } });
 
 async function proofFor(

@@ -5,12 +5,15 @@ import { uploadAudio, uploadMetadata } from "./upload-helpers";
 import { LICENCE_VERSION } from "../src/lib/licence";
 
 // Delete = unpin (#26), against the Pinata mock: the mock gateway 404s once a file is unpinned.
-// Own rate-limit bucket (keyed by client IP, #6): this file signs more uploads than the
-// shared default bucket allows next to the other specs.
-test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.66" } });
 let AUTH: Record<string, string>;
 test.beforeAll(async () => {
   AUTH = await sessionHeaders(SEED.userId, { "content-type": "application/json" });
+});
+// Own rate-limit bucket per test (keyed by client IP): together they sign more uploads than one
+// client may in a minute.
+// The line number, not a counter: every parallel worker would start its own counter at 1.
+test.beforeEach(({}, testInfo) => {
+  AUTH = { ...AUTH, "x-forwarded-for": `198.51.100.${testInfo.line}` };
 });
 
 async function song(request: APIRequestContext, name: string) {

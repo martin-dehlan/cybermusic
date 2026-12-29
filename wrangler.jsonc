@@ -37,6 +37,15 @@
       // order and records them in d1_migrations (same table as src/lib/migrate-sqlite.ts).
       "migrations_dir": "db/migrations"
     }
+  ],
+  // Rate limits per client IP and route (src/lib/rate-limit.ts, #6). No KV: Free allows 1k writes/day.
+  // A namespace_id is unique per account, and Workers that share one share the counters: production
+  // gets its own ids.
+  "ratelimits": [
+    { "name": "RATE_LIMIT_5", "namespace_id": "6000005", "simple": { "limit": 5, "period": 60 } },
+    { "name": "RATE_LIMIT_10", "namespace_id": "6000010", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RATE_LIMIT_20", "namespace_id": "6000020", "simple": { "limit": 20, "period": 60 } },
+    { "name": "RATE_LIMIT_30", "namespace_id": "6000030", "simple": { "limit": 30, "period": 60 } },
+    { "name": "RATE_LIMIT_60", "namespace_id": "6000060", "simple": { "limit": 60, "period": 60 } }
   ]
-  // No KV: rate limiting must not write per request on Free (KV: 1k writes/day). See #6.
 }

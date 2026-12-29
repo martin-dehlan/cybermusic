@@ -23,6 +23,8 @@ keep the lanes from colliding.
 - Admin-only routes: `requireAdmin()` (403 for non-admins) instead of `requireUserId()`.
 - Read songs, tracks and comments through the `visible_*` views (`docs/architecture.md`,
   Moderation), so what an admin took down stays hidden.
+- `rateLimit()` takes one of the limits in `RATE_LIMIT_BINDINGS`, always per 60 seconds (the Workers
+  binding knows no longer window). An exact or longer limit is counted in D1.
 - Every mutating route: rate limit, parse with the feature schema, `requireUserId()`, check
   ownership, write.
 - Wallet proofs go through `verifySiweProof` with the right purpose (`sign-in`, `link-wallet`).

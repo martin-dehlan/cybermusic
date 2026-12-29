@@ -51,8 +51,8 @@ export function PrivacyPage() {
             You don&apos;t need an account for this.
           </li>
           <li>
-            <strong>Protection against abuse:</strong> your IP address, briefly in memory, and as a keyed hash when you ask for a sign-in
-            code or send a notice.
+            <strong>Protection against abuse:</strong> Cloudflare counts requests per IP address for about a minute. We also store your IP address as a
+            keyed hash when you ask for a sign-in code or send a notice.
           </li>
           <li>
             <strong>Server logs:</strong> which page or function was requested and when, any errors, and details of the request

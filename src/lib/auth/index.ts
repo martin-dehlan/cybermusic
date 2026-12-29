@@ -4,6 +4,7 @@ import { getDb, type Db } from "@/lib/db";
 import { githubProvider, googleProvider } from "./providers";
 import { siweProofSchema } from "./schemas";
 import { expectedSiweSite, verifySiweProof } from "./siwe";
+import { HttpError } from "@/lib/api-error";
 import { rateLimit } from "@/lib/rate-limit";
 import { resolveOAuthUser, resolveWalletUser } from "./identities";
 import { isCodeFormat, normalizeEmail, verifyCode } from "./email-code";
@@ -19,6 +20,11 @@ async function shownFields(db: Db, userId: string): Promise<{ address?: string; 
   );
   // name null = no display name: the UI falls back to the wallet address.
   return { address: row?.address ?? undefined, name: row?.name ?? null };
+}
+
+/** authorize() can only refuse. Over the limit is normal; a limiter that doesn't work must show in the logs. */
+function logLimiterFailure(err: unknown): void {
+  if (!(err instanceof HttpError)) console.error("[auth] rate limit failed", err);
 }
 
 // A function, not an object: the config (and so the provider list) is built per request from
@@ -38,7 +44,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth(() => ({
         try {
           // Failed attempts can trigger an RPC call (contract-wallet check): keep them scarce.
           await rateLimit(request, { limit: 10, windowMs: 60_000, scope: "siwe-sign-in" });
-        } catch {
+        } catch (err) {
+          logLimiterFailure(err);
           return null;
         }
         const proof = siweProofSchema.safeParse(credentials);
@@ -71,7 +78,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth(() => ({
             async authorize(credentials, request) {
               try {
                 await rateLimit(request, { limit: 20, windowMs: 60_000, scope: "email-code-sign-in" });
-              } catch {
+              } catch (err) {
+                logLimiterFailure(err);
                 return null;
               }
               const email = normalizeEmail(credentials?.email);

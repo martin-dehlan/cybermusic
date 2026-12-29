@@ -5,10 +5,25 @@ import { cfEnv } from "./cf-env";
 
 type Bucket = { count: number; resetAt: number };
 
-interface KvNamespace {
-  get(key: string, options: { type: "json" }): Promise<Bucket | null>;
-  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+/** The Workers Rate Limiting binding: https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/ */
+interface RateLimitBinding {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
 }
+
+/** The binding counts in windows of 10 or 60 seconds; every limit here uses 60. */
+export const RATE_LIMIT_WINDOW_MS = 60_000;
+
+/**
+ * The limits a route can ask for. The number is fixed per binding, so each one has its own in
+ * `ratelimits` of wrangler.jsonc (rate-limit.test.ts compares the two).
+ */
+export const RATE_LIMIT_BINDINGS = {
+  5: "RATE_LIMIT_5",
+  10: "RATE_LIMIT_10",
+  20: "RATE_LIMIT_20",
+  30: "RATE_LIMIT_30",
+  60: "RATE_LIMIT_60",
+} as const;
 
 const memoryBuckets = new Map<string, Bucket>();
 
@@ -44,49 +59,45 @@ export function clientIp(req: RequestLike): string {
   return "unknown";
 }
 
-// Only used when a RATE_LIMIT_KV binding is configured. None is on Workers Free: KV allows
-// 1k writes/day per account, and this writes once per request. #6 replaces it.
-async function getKvBinding(): Promise<KvNamespace | null> {
-  const env = await cfEnv();
-  return (env?.RATE_LIMIT_KV as KvNamespace | undefined) ?? null;
-}
-
 export interface RateLimitOptions {
-  limit: number;
-  windowMs: number;
+  /** Requests per client and scope in one window. A new number needs a binding of its own. */
+  limit: keyof typeof RATE_LIMIT_BINDINGS;
+  windowMs: typeof RATE_LIMIT_WINDOW_MS;
   scope?: string;
 }
 
-function check(bucket: Bucket | null, now: number, opts: RateLimitOptions): Bucket {
-  if (!bucket || now >= bucket.resetAt) {
-    return { count: 1, resetAt: now + opts.windowMs };
-  }
-  if (bucket.count >= opts.limit) {
-    const retryAfter = Math.ceil((bucket.resetAt - now) / 1000);
-    throw TooMany("Rate limit exceeded", retryAfter);
-  }
-  return { count: bucket.count + 1, resetAt: bucket.resetAt };
-}
-
-export async function rateLimit(
-  req: RequestLike,
-  opts: RateLimitOptions
-): Promise<void> {
+/** Fixed windows in memory: only for Node (dev, tests, e2e), where one process sees every request. */
+function checkMemory(key: string, opts: RateLimitOptions): void {
   const now = Date.now();
-  const key = `rl:${opts.scope ?? "global"}:${clientIp(req)}`;
-
-  const kv = await getKvBinding();
-  if (kv) {
-    const current = await kv.get(key, { type: "json" });
-    const next = check(current, now, opts);
-    const ttl = Math.max(60, Math.ceil((next.resetAt - now) / 1000) + 1);
-    await kv.put(key, JSON.stringify(next), { expirationTtl: ttl });
+  const bucket = memoryBuckets.get(key);
+  if (!bucket || now >= bucket.resetAt) {
+    memoryBuckets.set(key, { count: 1, resetAt: now + opts.windowMs });
+    if (memoryBuckets.size > 5000) {
+      for (const [k, v] of memoryBuckets) if (v.resetAt < now) memoryBuckets.delete(k);
+    }
     return;
   }
-
-  const next = check(memoryBuckets.get(key) ?? null, now, opts);
-  memoryBuckets.set(key, next);
-  if (memoryBuckets.size > 5000) {
-    for (const [k, v] of memoryBuckets) if (v.resetAt < now) memoryBuckets.delete(k);
+  if (bucket.count >= opts.limit) {
+    throw TooMany("Rate limit exceeded", Math.ceil((bucket.resetAt - now) / 1000));
   }
+  bucket.count += 1;
+}
+
+/**
+ * Answers 429 when a client goes over the limit. In the Worker the count is approximate and per
+ * Cloudflare location, so this only slows down abuse. A limit that has to be exact, or longer
+ * than a minute, is counted in D1 by the feature (sign-in codes, notices, reports, quotas).
+ */
+export async function rateLimit(req: RequestLike, opts: RateLimitOptions): Promise<void> {
+  const key = `${opts.scope ?? "global"}:${clientIp(req)}`;
+
+  const env = await cfEnv();
+  if (!env) return checkMemory(key, opts);
+
+  const name = RATE_LIMIT_BINDINGS[opts.limit];
+  const binding = env[name] as RateLimitBinding | undefined;
+  if (!binding) throw new Error(`Missing rate limit binding ${name}`);
+  const { success } = await binding.limit({ key });
+  // The binding doesn't say when the window ends, so name the longest wait.
+  if (!success) throw TooMany("Rate limit exceeded", opts.windowMs / 1000);
 }
