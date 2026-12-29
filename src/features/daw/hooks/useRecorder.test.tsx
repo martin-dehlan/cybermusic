@@ -40,7 +40,6 @@ describe("useRecorder", () => {
 
   function Probe() {
     const value = useRecorder();
-    // eslint-disable-next-line react-hooks/globals -- the test reads the hook's latest value
     recorder = value;
     return null;
   }

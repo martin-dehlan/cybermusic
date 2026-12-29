@@ -250,6 +250,11 @@ export function DAW({
     engine?.setTempo(bpm);
   }, [engine, bpm]);
 
+  // A seek made while the engine was still loading only moved the display.
+  useEffect(() => {
+    engine?.seek(currentTimeRef.current);
+  }, [engine]);
+
   useEffect(() => {
     if (!engine) return;
     const region = loopRegion ?? (timelineDuration > 0 ? { start: 0, end: timelineDuration } : null);
