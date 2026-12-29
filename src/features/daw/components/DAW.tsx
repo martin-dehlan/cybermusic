@@ -32,6 +32,8 @@ interface TrackState {
   solo: boolean;
 }
 
+const DEFAULT_TRACK_STATE: TrackState = { volume: 0.8, pan: 0, muted: false, solo: false };
+
 interface DAWProps {
   tracks: Track[];
   songId: number;
@@ -65,7 +67,8 @@ export function DAW({
   onTrackDeleted,
   onReportTrack,
 }: DAWProps) {
-  const [trackStates, setTrackStates] = useState<Map<number, TrackState>>(new Map());
+  /** Mix settings the user changed, by track id; see `trackStates`. */
+  const [mixChanges, setMixChanges] = useState<Map<number, TrackState>>(new Map());
   const [currentTime, setCurrentTime] = useState(0);
   const [dragOverTrackId, setDragOverTrackId] = useState<number | null>(null);
   const [uploadingTrackIds, setUploadingTrackIds] = useState<ReadonlySet<number>>(new Set());
@@ -99,7 +102,6 @@ export function DAW({
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
-  const animFrameRef = useRef<number>(0);
   const wasPlayingRef = useRef(false);
   const hasCountedPlayRef = useRef(false);
   const lastStateUpdateRef = useRef<number>(0);
@@ -183,52 +185,40 @@ export function DAW({
 
   // ------------------------------------------------------------------ tracks
   const trackIds = tracks.map((t) => t.id).join(",");
-  useEffect(() => {
-    setTrackOrder((prev) => {
-      const ids = trackIds.split(",").filter(Boolean).map(Number);
-      const currentIds = new Set(ids);
-      const kept = prev.filter((id) => currentIds.has(id));
-      const newIds = ids.filter((id) => !kept.includes(id));
-      const next = [...kept, ...newIds];
-      if (next.length === prev.length && next.every((id, i) => id === prev[i])) return prev;
-      return next;
-    });
-  }, [trackIds]);
+  // The user's order, then tracks added since; deleted tracks drop out.
+  const orderedTracks = [
+    ...trackOrder.flatMap((id) => tracks.find((t) => t.id === id) ?? []),
+    ...tracks.filter((t) => !trackOrder.includes(t.id)),
+  ];
+  const orderedIds = orderedTracks.map((t) => t.id).join(",");
 
-  const orderedTracks =
-    trackOrder.length > 0
-      ? (trackOrder.map((id) => tracks.find((t) => t.id === id)).filter(Boolean) as Track[])
-      : tracks;
+  /** Mix of every current track. Memoized: the engine sync below runs when it changes. */
+  const trackStates = useMemo(
+    () =>
+      new Map(
+        trackIds
+          .split(",")
+          .filter(Boolean)
+          .map(Number)
+          .map((id) => [id, mixChanges.get(id) ?? DEFAULT_TRACK_STATE])
+      ),
+    [trackIds, mixChanges]
+  );
 
   const handleDragEnd = useCallback(() => {
     if (dragSourceId !== null && dragOverId !== null && dragSourceId !== dragOverId) {
-      setTrackOrder((prev) => {
-        const next = [...prev];
-        const fromIdx = next.indexOf(dragSourceId);
-        const toIdx = next.indexOf(dragOverId);
-        if (fromIdx === -1 || toIdx === -1) return prev;
+      const next = orderedIds.split(",").map(Number);
+      const fromIdx = next.indexOf(dragSourceId);
+      const toIdx = next.indexOf(dragOverId);
+      if (fromIdx !== -1 && toIdx !== -1) {
         next.splice(fromIdx, 1);
         next.splice(toIdx, 0, dragSourceId);
-        return next;
-      });
+        setTrackOrder(next);
+      }
     }
     setDragSourceId(null);
     setDragOverId(null);
-  }, [dragSourceId, dragOverId]);
-
-  useEffect(() => {
-    setTrackStates((prev) => {
-      const next = new Map<number, TrackState>();
-      trackIds
-        .split(",")
-        .filter(Boolean)
-        .map(Number)
-        .forEach((id) => {
-          next.set(id, prev.get(id) ?? { volume: 0.8, pan: 0, muted: false, solo: false });
-        });
-      return next;
-    });
-  }, [trackIds]);
+  }, [dragSourceId, dragOverId, orderedIds]);
 
   useEffect(() => {
     if (engineFailed) toast("Audio engine failed to load. Reload the page to try again.", "error");
@@ -305,21 +295,24 @@ export function DAW({
       lastStateUpdateRef.current = now;
       setCurrentTime(t);
     }
-    animFrameRef.current = requestAnimationFrame(tickPlayback);
   }, [engine, pxPerSecond, placePlayhead]);
 
   useEffect(() => {
-    if (playing) {
-      animFrameRef.current = requestAnimationFrame(tickPlayback);
-    } else {
-      cancelAnimationFrame(animFrameRef.current);
-      // Settle the display where the engine stopped (pause, end of song).
-      if (engine) showPosition(engine.getPosition());
-    }
-    return () => cancelAnimationFrame(animFrameRef.current);
-    // showPosition is intentionally not a dependency: only play state changes settle it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, tickPlayback, engine]);
+    if (!playing) return;
+    let frame = requestAnimationFrame(function loop() {
+      tickPlayback();
+      frame = requestAnimationFrame(loop);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [playing, tickPlayback]);
+
+  // Settle the display where the engine stopped (pause, end of song).
+  useEffect(() => {
+    if (!engine) return;
+    return engine.subscribe(() => {
+      if (engine.getState().status !== "playing") showPosition(engine.getPosition());
+    });
+  }, [engine, showPosition]);
 
   // ------------------------------------------------------------------ transport
   const playAll = useCallback(async () => {
@@ -496,10 +489,9 @@ export function DAW({
 
   // ------------------------------------------------------------------ track actions
   const updateTrackState = useCallback((trackId: number, update: Partial<TrackState>) => {
-    setTrackStates((prev) => {
+    setMixChanges((prev) => {
       const next = new Map(prev);
-      const existing = next.get(trackId);
-      if (existing) next.set(trackId, { ...existing, ...update });
+      next.set(trackId, { ...(prev.get(trackId) ?? DEFAULT_TRACK_STATE), ...update });
       return next;
     });
   }, []);
