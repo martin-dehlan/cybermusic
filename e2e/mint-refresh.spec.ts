@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { sessionCookie, sessionHeaders } from "./auth";
-import { installMockWallet } from "./mock-wallet";
+import { installMockWallet, sentOnChains, switchMockWalletChain } from "./mock-wallet";
 import { uploadAudio, uploadMetadata } from "./upload-helpers";
 import { LICENCE_VERSION } from "../src/lib/licence";
 
@@ -15,7 +15,7 @@ const BLOCK = `0x${"cd".repeat(32)}`;
  * Nothing reaches a chain: the page's wallet only hands back a made-up hash, and every request
  * that leaves localhost is answered here (the RPC node's receipt) or dropped.
  */
-test("after a mint the song page says minted without a reload (#106)", async ({ page, context, request, baseURL }) => {
+test("a mint waits for the test network (#140); after it the song page says minted without a reload (#106)", async ({ page, context, request, baseURL }) => {
   test.setTimeout(60_000);
   const account = privateKeyToAccount(generatePrivateKey());
   await installMockWallet(page, account, { txHash: TX });
@@ -73,9 +73,17 @@ test("after a mint the song page says minted without a reload (#106)", async ({ 
 
   await page.getByRole("button", { name: "Connect Wallet to Mint" }).click();
   await page.getByRole("dialog").getByRole("button", { name: /e2e wallet/i }).click();
-  await page.getByRole("button", { name: "Mint NFT" }).click();
+
+  // On Base mainnet, where a mint would cost real money, there is only the switch.
+  const mint = page.getByRole("button", { name: "Mint NFT" });
+  await expect(mint).toBeVisible();
+  await switchMockWalletChain(page, "0x2105");
+  await expect(mint).toHaveCount(0);
+  await page.getByRole("button", { name: "Switch to Base Sepolia" }).click();
+  await mint.click();
 
   await expect(page.getByText("Your NFT was minted")).toBeVisible({ timeout: 20_000 });
   await expect(header).toContainText("minted");
   await expect(page.getByRole("link", { name: "View on Basescan" })).toHaveAttribute("href", new RegExp(TX));
+  expect(await sentOnChains(page)).toEqual(["0x14a34"]);
 });

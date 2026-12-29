@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { installMockWallet } from "./mock-wallet";
+import { installMockWallet, switchMockWalletChain } from "./mock-wallet";
 
 /**
  * Real browser path: RainbowKit's connect modal → wagmi's injected connector → SIWE sign-in.
@@ -25,6 +25,9 @@ test("browser wallet: connect via RainbowKit, then SIWE sign-in creates a sessio
 
   const signIn = page.getByRole("button", { name: /sign in with wallet/i });
   await expect(signIn).toBeEnabled();
+  // Only minting is tied to the test network (#140): a wallet on Base mainnet can sign in as it is.
+  await switchMockWalletChain(page, "0x2105");
+  await expect(page.getByRole("main").getByText("Wrong network")).toBeVisible();
   await signIn.click();
 
   await expect

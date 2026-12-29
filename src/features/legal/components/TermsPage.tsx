@@ -59,8 +59,7 @@ export function TermsPage() {
         <List>
           <li>{MINT_LICENCE_NOTE}</li>
           <li>
-            Minting is meant for Base Sepolia, a test network where tokens have no monetary value. Check the network in your wallet
-            before you sign.
+            Minting only works on Base Sepolia, a test network. The tokens have no monetary value.
           </li>
           <li>You sign the transaction with your own wallet. We never hold your keys and can&apos;t undo a transaction.</li>
           <li>What is written to a blockchain is public and stays there.</li>

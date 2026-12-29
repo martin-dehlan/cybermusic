@@ -1,9 +1,16 @@
 import { getDefaultConfig } from "@rainbow-me/rainbowkit";
 import { createConfig, http } from "wagmi";
 import { injected } from "wagmi/connectors";
-import { base, baseSepolia } from "wagmi/chains";
+import { baseSepolia } from "wagmi/chains";
 
-const chains = [baseSepolia, base] as const;
+/**
+ * The only network the app sends transactions on (#140). Base mainnet costs real money: it joins
+ * the config only when the owner decides on a mainnet launch. Signing in is not tied to it, see
+ * SIWE_CHAIN_IDS.
+ */
+export const MINT_CHAIN = baseSepolia;
+
+const chains = [MINT_CHAIN] as const;
 const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID;
 
 // RainbowKit's default config throws without a WalletConnect project id, which breaks
@@ -20,6 +27,6 @@ export const config = projectId
   : createConfig({
       chains,
       connectors: [injected()],
-      transports: { [baseSepolia.id]: http(), [base.id]: http() },
+      transports: { [MINT_CHAIN.id]: http() },
       ssr: true,
     });

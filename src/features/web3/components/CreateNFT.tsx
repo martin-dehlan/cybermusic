@@ -20,7 +20,8 @@ export function CreateNFT({ song, tracks, onSongUpdated }: CreateNFTProps) {
   const { isConnected } = useAccount();
   const { mixing, progress, mixTracks } = useAudioMixer();
   const { uploading, uploadFile, uploadJson } = useIpfs();
-  const { mint, isPending, isConfirming, isSuccess, txHash } = useContract();
+  const { mint, wrongNetwork, switchNetwork, isSwitching, switchFailed, isPending, isConfirming, isSuccess, txHash } =
+    useContract();
   const { fetchSong, updateSong } = useApi();
 
   // Resume where the song is: metadata written → mint step; minted → done (#104).
@@ -237,6 +238,25 @@ export function CreateNFT({ song, tracks, onSongUpdated }: CreateNFTProps) {
             </div>
           ) : isSuccess ? (
             success
+          ) : wrongNetwork && !isPending && !isConfirming ? (
+            // No mint button here: on another network it could cost real money (#140).
+            <div className="space-y-4">
+              <p className="text-zinc-400 text-sm">
+                Your wallet is on another network. Minting only works on Base Sepolia, a test network.
+              </p>
+              {switchFailed && (
+                <p role="alert" className="text-sm text-red-400">
+                  The network was not switched. Try again, or choose Base Sepolia in your wallet.
+                </p>
+              )}
+              <button
+                onClick={switchNetwork}
+                disabled={isSwitching}
+                className="px-6 py-2.5 bg-pink-600 hover:bg-pink-500 disabled:bg-zinc-700 rounded-lg font-medium transition"
+              >
+                {isSwitching ? "Confirm in Wallet..." : "Switch to Base Sepolia"}
+              </button>
+            </div>
           ) : (
             <div className="space-y-4">
               <div>

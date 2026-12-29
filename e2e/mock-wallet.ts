@@ -20,6 +20,10 @@ export async function installMockWallet(page: Page, account: PrivateKeyAccount, 
         new TextDecoder().decode(
           new Uint8Array((hex.slice(2).match(/.{2}/g) ?? []).map((b) => parseInt(b, 16)))
         );
+      const setChain = (hex: string) => {
+        chain = hex;
+        listeners.chainChanged?.forEach((fn) => fn(hex));
+      };
       const provider = {
         isMetaMask: false,
         async request({ method, params }: { method: string; params?: unknown[] }) {
@@ -34,6 +38,8 @@ export async function installMockWallet(page: Page, account: PrivateKeyAccount, 
             case "net_version":
               return String(parseInt(chain, 16));
             case "wallet_switchEthereumChain":
+              setChain((params as [{ chainId: string }])[0].chainId);
+              return null;
             case "wallet_requestPermissions":
             case "wallet_revokePermissions":
               return null;
@@ -43,7 +49,11 @@ export async function installMockWallet(page: Page, account: PrivateKeyAccount, 
               return (window as unknown as { __e2eSign: (m: string) => Promise<string> }).__e2eSign(text);
             }
             case "eth_sendTransaction":
-              if (txHash) return txHash;
+              if (txHash) {
+                const w = window as unknown as { __e2eSentOn?: string[] };
+                (w.__e2eSentOn ??= []).push(chain);
+                return txHash;
+              }
             // falls through: without a hash this wallet cannot send
             default:
               throw Object.assign(new Error(`e2e wallet: ${method} not supported`), { code: 4200 });
@@ -58,10 +68,7 @@ export async function installMockWallet(page: Page, account: PrivateKeyAccount, 
       };
       Object.defineProperty(window, "ethereum", { value: provider, configurable: true });
       // The user picks another network inside the wallet: see `switchMockWalletChain`.
-      (window as unknown as { __e2eSetChain: (hex: string) => void }).__e2eSetChain = (hex) => {
-        chain = hex;
-        listeners.chainChanged?.forEach((fn) => fn(hex));
-      };
+      (window as unknown as { __e2eSetChain: (hex: string) => void }).__e2eSetChain = setChain;
 
       // Announce like real extension wallets do (EIP-6963); RainbowKit lists only announced
       // wallets or its own wallet entries, not a bare `window.ethereum`.
@@ -86,4 +93,9 @@ export async function installMockWallet(page: Page, account: PrivateKeyAccount, 
 /** Change the network inside the mock wallet, as its user would; the page gets `chainChanged`. */
 export async function switchMockWalletChain(page: Page, chainIdHex: string) {
   await page.evaluate((hex) => (window as unknown as { __e2eSetChain: (hex: string) => void }).__e2eSetChain(hex), chainIdHex);
+}
+
+/** The network of each transaction the page sent through the mock wallet. */
+export function sentOnChains(page: Page) {
+  return page.evaluate(() => (window as unknown as { __e2eSentOn?: string[] }).__e2eSentOn ?? []);
 }
