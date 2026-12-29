@@ -30,6 +30,12 @@ Font: `body` in `globals.css` renders Arial. Geist Sans and Geist Mono are loade
 with `border-zinc-700`, hints in `text-xs text-zinc-400`, one white primary button. Inputs are
 `text-base` on phones, or iOS zooms in.
 
+## Text pages
+
+`/terms`, `/privacy` and `/impressum` (#45) use the same `max-w-xl` column: `text-2xl` title, white
+`font-semibold` section headings, body in `text-zinc-300`, underlined links. No cards, no buttons
+except a retry.
+
 ## Wallet UI
 
 RainbowKit's `darkTheme()`. Its styles only apply below an element with `data-rk`, which

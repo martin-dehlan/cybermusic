@@ -72,17 +72,16 @@ The admin also writes free text into each statement: which law or rule, and why.
 
 ## Open questions
 
-1. **Rules.** A takedown can rest on "our rules", but there are no terms yet (M6.6, #45). Until
-   then an admin should only take down what is illegal.
+1. **Rules.** A takedown can rest on "our rules": the section "What is not allowed" in `/terms`
+   (M6.6). Those are a draft too (`terms-and-privacy.md`).
 2. **Crimes.** Must we tell the police about sexual abuse of a child or a threat to someone's
    life (Art. 18)? There is no process for it.
 3. **Musicians on a song that is taken down.** Their tracks disappear with the song. Today only
    the song's creator gets a statement. Do the others need one?
 4. **Deleted accounts.** An uploader who deletes their account loses their statements. May we,
    or must we, keep them?
-5. **Privacy policy.** Notices hold names and mail addresses of people without an account. The
-   policy has to say so.
-
+5. **Privacy policy.** `/privacy` says that notices hold names and mail addresses of people without
+   an account, and that no deletion date is set. Which one should it be?
 6. **What a takedown leaves.** It hides the content on the site. Unless the admin also deletes the
    files, they stay in our storage and open for anyone who has the file's address. Files of a song
    that may be minted are never deleted. A copy someone made with "Remix" keeps the name and cover

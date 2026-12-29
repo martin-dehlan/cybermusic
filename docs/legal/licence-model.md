@@ -14,7 +14,7 @@ This page describes the model as it will be once every part is built. Where it s
   `LICENCE_VERSION` are stored on the track (`rights_confirmed_at`, `rights_version`). Tracks
   uploaded before that have neither and carry no recorded licence (open question 7).
 - **Minted metadata has no licence, attribution or contributors yet** (M5.2, #36).
-- **The mint note isn't shown yet and there is no ToS page** (M5.3, #37; M6.6, #45).
+- **The mint flow doesn't show the mint note yet** (M5.3, #37). The terms (`/terms`, M6.6) do.
 - **Forks copy the cover and empty instrument slots, no audio.** Remix lineage is M4.4 (#31).
 
 Deletion, the lock on songs being minted, and account deletion work as described below.
@@ -112,7 +112,7 @@ the track with a timestamp and `LICENCE_VERSION`. Reports and takedowns: M6.3, M
    read as covering the image too.
 4. **Mixdowns:** is a mixdown of several CC BY tracks (made by the app or the minter) an
    "adapted material" under CC BY, and does it need its own "changes were made" note?
-5. **Minimum age** for uploading and accepting a licence (ToS, M6.6).
+5. **Minimum age** for uploading and accepting a licence. The terms propose 16; nothing checks it.
 6. **Legal review** of this page and the strings in `src/lib/licence.ts` before production.
 7. **Tracks uploaded before the rights confirmation exists** (#41): ask their uploaders to confirm
    afterwards, or remove those tracks?

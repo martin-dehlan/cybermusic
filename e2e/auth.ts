@@ -96,3 +96,6 @@ export async function sessionHeaders(
   });
   return { cookie: `${COOKIE}=${token}`, ...extra };
 }
+
+/** Made-up values for /impressum (e2e/legal.spec.ts). */
+export const E2E_IMPRESSUM = { name: "Erika Example", address: "Example Street 1, 12345 Example Town" };
