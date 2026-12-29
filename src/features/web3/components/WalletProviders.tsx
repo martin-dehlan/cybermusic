@@ -2,7 +2,7 @@
 
 import { WagmiProvider } from "wagmi";
 import { RainbowKitProvider, darkTheme } from "@rainbow-me/rainbowkit";
-import { config } from "@/features/web3/config/wagmi";
+import { CONNECT_CHAIN_ID, config } from "@/features/web3/config/wagmi";
 import "@rainbow-me/rainbowkit/styles.css";
 
 /**
@@ -14,7 +14,9 @@ import "@rainbow-me/rainbowkit/styles.css";
 export function WalletProviders({ children }: { children: React.ReactNode }) {
   return (
     <WagmiProvider config={config}>
-      <RainbowKitProvider theme={darkTheme()}>{children}</RainbowKitProvider>
+      <RainbowKitProvider theme={darkTheme()} initialChain={CONNECT_CHAIN_ID}>
+        {children}
+      </RainbowKitProvider>
     </WagmiProvider>
   );
 }

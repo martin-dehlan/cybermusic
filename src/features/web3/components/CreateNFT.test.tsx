@@ -7,11 +7,18 @@ import type { Song, Track } from "@/types";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // No wallet and no chain here: the contract hook says what a confirmed transaction would.
-const chain = vi.hoisted(() => ({ isSuccess: false, txHash: undefined as string | undefined }));
+const chain = vi.hoisted(() => ({
+  isSuccess: false,
+  txHash: undefined as string | undefined,
+  wrongNetwork: false,
+  switchFailed: false,
+  isConfirming: false,
+}));
+const switchNetwork = vi.hoisted(() => vi.fn());
 vi.mock("wagmi", () => ({ useAccount: () => ({ isConnected: true }) }));
 vi.mock("@rainbow-me/rainbowkit", () => ({ ConnectButton: () => null }));
 vi.mock("@/features/web3/hooks/useContract", () => ({
-  useContract: () => ({ mint: vi.fn(), isPending: false, isConfirming: false, ...chain }),
+  useContract: () => ({ mint: vi.fn(), switchNetwork, isSwitching: false, isPending: false, ...chain }),
 }));
 
 import { CreateNFT } from "./CreateNFT";
@@ -75,5 +82,45 @@ describe("CreateNFT after a mint (#106)", () => {
     const minted = { ...song, status: "minted" } as Song;
     await act(async () => root.render(<CreateNFT song={minted} tracks={tracks} onSongUpdated={() => {}} />));
     expect(container.textContent).toBe("This song is minted as an NFT.");
+  });
+});
+
+describe("CreateNFT on another network (#140)", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const button = (name: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === name);
+  const render = () => act(async () => root.render(<CreateNFT song={song} tracks={tracks} onSongUpdated={() => {}} />));
+
+  beforeEach(() => {
+    Object.assign(chain, { isSuccess: false, txHash: undefined, wrongNetwork: true });
+    container = document.body.appendChild(document.createElement("div"));
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    Object.assign(chain, { wrongNetwork: false, switchFailed: false, isConfirming: false });
+  });
+
+  it("offers the switch and no mint", async () => {
+    await render();
+    expect(button("Mint NFT")).toBeUndefined();
+    act(() => button("Switch to Base Sepolia")!.click());
+    expect(switchNetwork).toHaveBeenCalledOnce();
+  });
+
+  it("says so when the wallet did not switch", async () => {
+    chain.switchFailed = true;
+    await render();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("The network was not switched");
+    expect(button("Mint NFT")).toBeUndefined();
+  });
+
+  it("keeps showing a sent mint when the wallet changes network meanwhile", async () => {
+    chain.isConfirming = true;
+    await render();
+    expect(button("Confirming...")?.disabled).toBe(true);
+    expect(button("Switch to Base Sepolia")).toBeUndefined();
   });
 });

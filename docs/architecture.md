@@ -12,7 +12,7 @@ Cybermusic v2: a free DAW-style tool for making songs together, with publishing 
 | Data | Cloudflare D1 in production, SQLite (better-sqlite3) locally and in tests |
 | Auth | Auth.js v5 (`next-auth` pinned exactly), JWT sessions backed by a D1 session registry. Wallet (SIWE), Google, GitHub and email one-time code |
 | Audio files | IPFS via Pinata Free, uploaded straight from the browser with signed URLs (`docs/storage.md`) |
-| Web3 | ERC-1155 contract on Base Sepolia (`contracts/`, Hardhat), minting only |
+| Web3 | ERC-1155 contract on Base Sepolia (`contracts/`, Hardhat), minting only. `MINT_CHAIN` in `src/features/web3/config/wagmi.ts` is the only network the app sends on; adding mainnet is an owner decision (#140) |
 
 Collaboration lives off-chain (D1). Only minting touches the chain, and a wallet is never
 needed for anything else.
