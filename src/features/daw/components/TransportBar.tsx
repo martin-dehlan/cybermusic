@@ -99,7 +99,7 @@ export function TransportBar({
       </button>
 
       <div className="font-mono text-base tabular-nums bg-black/50 px-4 py-2 rounded-lg border border-zinc-800/50">
-        <span className="text-emerald-400 font-semibold">{formatTime(currentTime)}</span>
+        <span data-testid="transport-time" className="text-emerald-400 font-semibold">{formatTime(currentTime)}</span>
         <span className="text-zinc-700 mx-1">/</span>
         <span className="text-zinc-500">{formatTime(timelineDuration)}</span>
       </div>
